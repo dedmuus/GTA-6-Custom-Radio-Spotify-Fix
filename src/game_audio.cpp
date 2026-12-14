@@ -207,6 +207,37 @@ bool seh_zero(void* dst, size_t n)
     __try { memset(dst, 0, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
+// Health of Custom's sound for radio.log, over windows of about 15 s while Custom plays (under g_ring_mu):
+// how fast the game reads it compared to real time, how fast it comes in, run-outs, jumps and the limiter.
+struct FeedWindow {
+    unsigned long long since = 0, read = 0, pushed = 0, short_frames = 0;
+    unsigned shorts = 0, jumps = 0, streams = 0, lines = 0;
+    const void* seen[8] = {};
+    float min_lim = 1.0f;
+};
+FeedWindow g_win;
+float g_lim_gain = 1.0f;                                   // under g_ring_mu (the limiter in game_feed_push)
+
+void window_note(const Stream& s, uint64_t w)
+{
+    const unsigned long long now = GetTickCount64();
+    if (!g_win.since) { const unsigned lines = g_win.lines; g_win = {}; g_win.lines = lines; g_win.since = now; return; }
+    if (now - g_win.since < 15000) return;
+    if (g_log && g_custom_playing.load() && g_win.read && g_win.lines < 200) {
+        ++g_win.lines;
+        const double secs = (now - g_win.since) / 1000.0;
+        g_log("game-sound: last %.0f s: the game read %.0f%% of real time from %u stream(s), the music came in at "
+              "%.0f%%, %u run-out(s) (%.0f ms silent), %u jump(s), limiter down to %.1f dB, %.2f s buffered%s",
+              secs, g_win.read * 100.0 / (kRate * secs), g_win.streams, g_win.pushed * 100.0 / (kRate * secs),
+              g_win.shorts, g_win.short_frames * 1000.0 / kRate, g_win.jumps, 20.0 * std::log10((std::max)(g_win.min_lim, 1e-4f)),
+              (double)(w >= s.cursor ? w - s.cursor : 0) / kRate, g_live.load() ? " (live)" : "");
+    }
+    const unsigned lines = g_win.lines;
+    g_win = {};
+    g_win.lines = lines;
+    g_win.since = now;
+}
+
 // Writes `frames` of your music for this stream into the game's decoded buffer.
 void fill(Stream& s, float* out, uint32_t frames, uint32_t ch)
 {
@@ -219,6 +250,7 @@ void fill(Stream& s, float* out, uint32_t frames, uint32_t ch)
         const uint64_t lead = live ? kLeadLive : kLead;
         const uint64_t too_old = live ? kTooOldLive : kTooOld;
         if (!s.cursor_set || s.cursor + too_old < w || s.cursor > w) {
+            if (s.cursor_set) ++g_win.jumps;
             s.cursor = w > lead ? w - lead : 0;
             s.cursor_set = true;
             s.refill = false;
@@ -233,10 +265,18 @@ void fill(Stream& s, float* out, uint32_t frames, uint32_t ch)
             if (ch == 2) { tmp[i * 2] = g_ring[k]; tmp[i * 2 + 1] = g_ring[k + 1]; }
             else tmp[i] = 0.5f * (g_ring[k] + g_ring[k + 1]);
         }
+        g_win.read += i;
+        {
+            bool known = false;
+            for (unsigned n = 0; n < g_win.streams && n < 8; ++n) known |= g_win.seen[n] == &s;
+            if (!known && g_win.streams < 8) g_win.seen[g_win.streams++] = &s;
+        }
         // The music ran out while Custom plays (the player fell behind): note gaps you'd hear.
         if (i < frames && g_custom_playing.load()) {
+            g_win.short_frames += frames - i;
             if (!s.refill) {
                 s.refill = true;
+                ++g_win.shorts;
                 ++g_refills;
                 if (g_log && GetTickCount64() > g_quiet_until.load() && GetTickCount64() - g_refill_note_ms > 60000) {
                     g_refill_note_ms = GetTickCount64();
@@ -250,6 +290,7 @@ void fill(Stream& s, float* out, uint32_t frames, uint32_t ch)
                 g_log("game-sound: Custom's sound ran out for %.1f s (the player fell behind)", s.short_frames / (double)kRate);
             s.short_frames = 0;
         }
+        window_note(s, w);
     }
     seh_copy(out, tmp.data(), tmp.size() * sizeof(float));
 }
@@ -579,7 +620,6 @@ void game_feed_set_boost_db(float db) { g_feed_boost = std::pow(10.0f, std::clam
 // bent every sample above 0.8 instead: with +6 dB that squashed loud songs' bass up to 30% of the time,
 // which sounded "bass boosted".) Same gain on both channels, so the stereo picture stays put.
 constexpr float kCeiling = 0.95f;
-float g_lim_gain = 1.0f;                                   // under g_ring_mu
 const float kLimRelease = 1.0f - std::exp(-1.0f / (0.25f * 48000.0f));
 
 void game_feed_push(const int16_t* in, size_t frames, unsigned rate, float gain)
@@ -616,6 +656,8 @@ void game_feed_push(const int16_t* in, size_t frames, unsigned rate, float gain)
         const float want = peak > kCeiling ? kCeiling / peak : 1.0f;
         g_lim_gain = want < g_lim_gain ? want : g_lim_gain + (want - g_lim_gain) * kLimRelease;
         for (int c = 0; c < 2; ++c) g_ring[w + c] = std::clamp(out[c] * g_lim_gain, -1.0f, 1.0f);
+        if (g_lim_gain < g_win.min_lim) g_win.min_lim = g_lim_gain;
+        ++g_win.pushed;
         ++g_written;
         g_in_pos += step;
     }
