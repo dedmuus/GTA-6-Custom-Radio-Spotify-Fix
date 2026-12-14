@@ -49,6 +49,10 @@ private:
     enum class Page { root, library, item, remove, value };
     Page page=Page::root;
     bool youtube=false;
+    bool radio=false;                 // the library page lists local radio stations
+    bool radio_busy=false;            // "Find stations near me" is running
+    int event_value=1;                // the value of the row event being handled
+    std::vector<RadioEntry> stations;
     std::string return_id,focus_id;
     unsigned roots=0;
     void navigate(Page,std::string focus={});
@@ -57,6 +61,8 @@ private:
     void context_rows();
     void load_library();
     void library_event(const std::string&);
+    void radio_rows();
+    void radio_event(const std::string&);
     void draft_rows();
     void binding_rows(const Field&);
     void mark_input();

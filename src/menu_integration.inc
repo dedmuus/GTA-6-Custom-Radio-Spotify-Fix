@@ -228,6 +228,52 @@ void VolumeSaves::flush(uint64_t now,bool force){
 }
 
 #include "menu_local_files.inc"
+// Local radio: the station list (radio-stations.txt), turned on and off from the menu, and
+// "Find stations near me", which runs on its own thread (it waits on the internet).
+static std::mutex g_radio_find_mu;
+static bool g_radio_find_busy = false, g_radio_find_done = false;
+static std::string g_radio_find_msg;
+static std::wstring radio_stations_path() { return g_dir + L"\\radio-stations.txt"; }
+static bool replace_text_file(const std::wstring &path, const std::string &text) {
+    const auto tmp = path + L".tmp";
+    FILE *f = _wfopen(tmp.c_str(), L"wb");
+    if (!f) return false;
+    const bool wrote = fwrite(text.data(), 1, text.size(), f) == text.size();
+    if (fclose(f) != 0 || !wrote || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileW(tmp.c_str());
+        return false;
+    }
+    return true;
+}
+static void radio_find_thread(std::string city) {
+    std::vector<fm::FoundStation> found;
+    std::string place;
+    std::string msg = fm::radio_find_near(city, found, place);
+    if (msg.empty()) {
+        const auto path = radio_stations_path();
+        write_text_if_missing(path, kDefaultRadioStations);
+        std::string text;
+        read_text(path, text);
+        int on_now = 0;
+        for (const auto &s : fm::radio_file_parse(text)) on_now += s.on ? 1 : 0;
+        // Each station that is on takes a source on Custom. Start a handful on, and leave the rest
+        // for the player to pick (Spotify stays the first source either way).
+        int added = 0;
+        const auto next = fm::radio_file_merge(text, found, place, std::max(0, 12 - on_now), added);
+        if (!added) msg = "No new stations near " + place + ". Your list already has them.";
+        else if (!replace_text_file(path, next)) msg = "Found stations, but could not save radio-stations.txt.";
+        else msg = "Added " + std::to_string(added) + " stations near " + place +
+                   ". Turn on the ones you want, then restart the game.";
+        logf("custom-radio: local radio search found %zu station(s), %d new", found.size(), added);
+    } else {
+        logf("custom-radio: local radio search: %s", msg.c_str());
+    }
+    std::lock_guard<std::mutex> lk(g_radio_find_mu);
+    g_radio_find_msg = msg;
+    g_radio_find_busy = false;
+    g_radio_find_done = true;
+}
+
 void setup_radio_menu() {
     auto &a = g_menu.act;
     a.load = [](auto &m) {
@@ -266,6 +312,50 @@ void setup_radio_menu() {
         auto result = ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
         return (INT_PTR)result > 32 ? "Opened your radio station list. Save it, then restart the game."
                                     : "Could not open radio-stations.txt.";
+    };
+    a.radio_list = [] {
+        std::vector<fm::menu::RadioEntry> out;
+        const auto path = radio_stations_path();
+        write_text_if_missing(path, kDefaultRadioStations);
+        std::string text;
+        read_text(path, text);
+        for (auto &s : fm::radio_file_parse(text))
+            out.push_back({s.name, s.url, s.genre == "none" || s.genre == "any" ? std::string() : s.genre, s.on});
+        return out;
+    };
+    a.radio_set = [](const std::string &url, bool on) -> std::string {
+        std::lock_guard<std::mutex> lk(g_radio_find_mu);
+        if (g_radio_find_busy) return "Still searching. Try again in a moment.";
+        const auto path = radio_stations_path();
+        std::string text;
+        if (!read_text(path, text)) return "Could not open radio-stations.txt.";
+        bool found = false, already = false;
+        for (const auto &s : fm::radio_file_parse(text))
+            if (s.url == url) { found = true; already = s.on == on; break; }
+        if (!found) return "This station is no longer in the list. Refresh the list.";
+        if (!already && !replace_text_file(path, fm::radio_file_set(text, url, on)))
+            return "Could not save radio-stations.txt.";
+        return on ? "On. Restart the game to hear it as a Custom source."
+                  : "Off. Restart the game to remove it from Custom.";
+    };
+    a.radio_find = []() -> std::string {
+        const std::string city = trim(g_cfg.radio_city);
+        if (city.empty()) return "Type your city first: select Your city, just below Local Radio.";
+        {
+            std::lock_guard<std::mutex> lk(g_radio_find_mu);
+            if (g_radio_find_busy) return "Still searching...";
+            g_radio_find_busy = true;
+            g_radio_find_done = false;
+        }
+        std::thread(radio_find_thread, city).detach();
+        return "Searching for stations near " + city + "...";
+    };
+    a.radio_find_done = [](std::string &msg) -> bool {
+        std::lock_guard<std::mutex> lk(g_radio_find_mu);
+        if (!g_radio_find_done) return false;
+        g_radio_find_done = false;
+        msg = g_radio_find_msg;
+        return true;
     };
     a.add = [] { return add_youtube_link_from_menu(clipboard_text()); };
     a.links = [] {

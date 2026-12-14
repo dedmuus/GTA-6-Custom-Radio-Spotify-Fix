@@ -9,12 +9,20 @@ struct SettingEdit {
     const Field* field;
     std::string before, after;
 };
+struct RadioEntry {
+    std::string name, url, genre;   // genre: a game genre key, or empty
+    bool on = true;
+};
 struct Actions {
     std::function<std::string(const std::vector<SettingEdit>&)> save_batch;
     std::function<bool(std::map<std::string, std::string> &)> load;
     std::function<std::string(const Field &, const std::string &, const std::string &)> save; // empty = success
     std::function<std::string()> folder, add, paste;
     std::function<std::string()> radio_stations;   // opens radio-stations.txt (local radio)
+    std::function<std::vector<RadioEntry>()> radio_list;               // the stations in radio-stations.txt
+    std::function<std::string(const std::string &, bool)> radio_set;  // turn the station at this URL on/off
+    std::function<std::string()> radio_find;                          // start "Find stations near me"
+    std::function<bool(std::string &)> radio_find_done;               // true once when the search ended
     std::function<std::vector<std::pair<std::string,std::string>>()> local_files; // relative path, file name
     std::function<LocalMove(const std::string&)> prepare_local_move;
     std::function<std::vector<std::pair<std::string, std::string>>()> links; // URL, label

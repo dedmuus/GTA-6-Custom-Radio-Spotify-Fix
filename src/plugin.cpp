@@ -38,6 +38,7 @@
 #include "spotify_capture.hpp"
 #include "youtube.hpp"
 #include "plex.hpp"
+#include "radio_finder.hpp"
 #include "spotify.hpp"
 #include "level.hpp"
 
@@ -188,6 +189,7 @@ struct Config {
     std::string apple_music_player = "auto";
     bool apple_music_launch = true;
     float spotify_boost = 0.0f;                       // dB on top of Spotify's automatic level
+    std::string radio_city;                           // local radio: where "Find stations near me" looks
     float music_boost = 6.0f;                         // dB on Custom heard through the game (game_sound=1)
     bool level_songs = true;                          // even out how loud songs are (ReplayGain / measured)
     float level_target = -12.0f;                      // LUFS every song is brought to
@@ -407,7 +409,11 @@ const char kDefaultIni[] =
     "; With the Spotify app and game_sound=1, Spotify is heard through the game like your music (the app\n"
     "; itself is turned almost silent meanwhile) and brought to a normal music level automatically.\n"
     "; spotify_boost: extra loudness in dB on top of that (e.g. 3 = louder, -3 = quieter)\n"
-    "spotify_boost=0\n";
+    "spotify_boost=0\n"
+    ";\n"
+    "; Local radio: your city, for \"Find stations near me\" in Settings > Sources > Local Radio\n"
+    "; (e.g. Chicago, or Chicago, US). Leave empty if you don't use it.\n"
+    "radio_city=\n";
 
 std::string trim(std::string s)
 {
@@ -604,6 +610,7 @@ Config parse_config(const std::string& text)
         else if (k == "WORLD_GENRE") c.world_genre = v;
         else if (k == "WORLD_SHARE") c.world_share = atoi(v.c_str());
         else if (k == "SPOTIFY_BOOST") c.spotify_boost = (float)atof(v.c_str());
+        else if (k == "RADIO_CITY") c.radio_city = v;
         else if (k == "APPLE_MUSIC_LAUNCH") c.apple_music_launch = atoi(v.c_str()) != 0;
         else if (k == "YOUTUBE_AUTO_DOWNLOAD") c.yt_auto_download = atoi(v.c_str()) != 0;
         else if (k == "YOUTUBE_AUTO_UPDATE") c.yt_auto_update = atoi(v.c_str()) != 0;
@@ -746,8 +753,12 @@ const char kDefaultRadioStations[] =
     "# keyboard, X on Xbox or Square on PlayStation while the radio wheel is open.\n"
     "# Live radio can't be paused, rewound or skipped through. Next and previous switch stations.\n"
     "#\n"
+    "# The easy way: type your city in Settings > Sources > Your city, then open Local Radio and\n"
+    "# choose Find stations near your city. Turn stations on or off there, then restart the game.\n"
+    "#\n"
     "# Example:\n"
-    "#   CBC Radio One=https://example.com/stream.mp3\n"
+    "#   My Station=https://example.com/stream.mp3\n"
+    "# A line that starts with #off is a station that is turned off.\n"
     "#\n"
     "# Optional: add | and a game genre after the address, e.g.  ...stream.mp3 | country\n"
     "# While that station is Custom's source, Custom has that genre in the world, so passing cars,\n"
