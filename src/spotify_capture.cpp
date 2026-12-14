@@ -228,6 +228,11 @@ void run()
     DWORD pid = 0;
     ULONGLONG retry_at = 0;
     bool told_fail = false, told_ok = false;
+    // Health check for radio.log: how much of Spotify's sound actually arrives, and how often Windows had to
+    // drop some because this thread came back too late. Logged at most once a minute, only when it's off.
+    ULONGLONG rate_since = 0, rate_note_at = 0;
+    unsigned long long rate_frames = 0;
+    unsigned drops = 0;
     std::vector<int16_t> pcm;
     double lvl_ms = -1.0;   // Spotify's recent loudness (mean square), -1 = not measured yet
     double agc = 4.0;       // gain towards a normal music level (starts at +12 dB)
@@ -236,6 +241,7 @@ void run()
         cap.Reset();
         client.Reset();
         pid = 0;
+        rate_since = 0;
     };
     HWND game = nullptr;
     ULONGLONG window_at = 0;
@@ -291,6 +297,8 @@ void run()
             DWORD flags = 0;
             HRESULT hr = cap->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
             if (FAILED(hr)) { close(); break; }
+            if (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) ++drops;
+            rate_frames += frames;
             pcm.assign((size_t)frames * 2, 0);
             if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT) && vol > 0.f && vol <= 0.02f && frames) {
                 // Automatic level: Spotify's own volume slider and its loudness evening-out make it much
@@ -316,6 +324,17 @@ void run()
                 }
             }
             cap->ReleaseBuffer(frames);
+            const ULONGLONG t = GetTickCount64();
+            if (!rate_since) { rate_since = t; rate_frames = 0; drops = 0; }
+            else if (t - rate_since >= 10000) {
+                const double pct = rate_frames * 100.0 / (48.0 * (double)(t - rate_since));
+                if ((pct < 97.0 || drops) && t >= rate_note_at && g_log) {
+                    rate_note_at = t + 60000;
+                    g_log("spotify: only %.0f%% of Spotify's sound arrived in the last %.0f s (%u drop(s) by Windows; normal if Spotify was paused)",
+                          pct, (t - rate_since) / 1000.0, drops);
+                }
+                rate_since = t; rate_frames = 0; drops = 0;
+            }
             if (frames) game_feed_push(pcm.data(), frames, 48000, g_gain.load());
         }
         if (client && pkt == 0) {
