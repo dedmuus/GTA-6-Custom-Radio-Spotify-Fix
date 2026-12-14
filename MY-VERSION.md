@@ -20,7 +20,7 @@ with fixes that make Spotify more reliable. Everything else works exactly like t
 ## Install or update the mod in your game
 
 1. Close the game.
-2. Go to **https://github.com/dedmuus/GTA-6-Custom-Radio-Station/releases/latest** and download
+2. Go to **https://github.com/dedmuus/GTA-6-Custom-Radio-Spotify-Fix/releases/latest** and download
    **GTA6-Custom-Radio.zip**. Use the ZIP, not the separate `.cmd` file: the separate one downloads the
    original mod instead of yours.
 3. Right-click the ZIP, **Extract All...**, and extract it somewhere outside your game folder (Downloads is fine).
@@ -33,7 +33,7 @@ with fixes that make Spotify more reliable. Everything else works exactly like t
 
 When kunaiss releases a new version:
 
-1. Go to **https://github.com/dedmuus/GTA-6-Custom-Radio-Station** (signed in as the owner of this fork).
+1. Go to **https://github.com/dedmuus/GTA-6-Custom-Radio-Spotify-Fix** (signed in as the owner of this fork).
 2. Click **Sync fork**, then **Update branch**.
    - If GitHub says there's a conflict, don't discard anything. Get help merging the update.
 3. GitHub rebuilds the mod by itself (about 15 minutes, watch the **Actions** tab).
