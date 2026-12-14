@@ -1,4 +1,4 @@
-# Moose's version of GTA6 Custom Radio
+# About this version of GTA6 Custom Radio
 
 This is a copy (a "fork") of [kunaiss/GTA-6-Custom-Radio-Station](https://github.com/kunaiss/GTA-6-Custom-Radio-Station)
 with fixes that make Spotify more reliable. Everything else works exactly like the original.
@@ -11,6 +11,10 @@ with fixes that make Spotify more reliable. Everything else works exactly like t
   paused Spotify and started it again. Now that takes 2 s.
 - **Spotify starts when you get in a car.** The mod keeps pressing play for up to 6 seconds until Spotify
   really plays, instead of trying once.
+- **Spotify starts in a car that loads already on Custom.** Before, Spotify only started when you tuned
+  to Custom yourself.
+- **Spotify never stays silent.** If the game closed before it could turn Spotify's own volume back up,
+  Spotify was silent everywhere. The mod now repairs that on the next start.
 - The only side effect: Spotify reaches the car speakers about 0.7 s later than before.
 
 ## Install or update the mod in your game
@@ -29,9 +33,9 @@ with fixes that make Spotify more reliable. Everything else works exactly like t
 
 When kunaiss releases a new version:
 
-1. Go to **https://github.com/dedmuus/GTA-6-Custom-Radio-Station** (signed in as dedmuus).
+1. Go to **https://github.com/dedmuus/GTA-6-Custom-Radio-Station** (signed in as the owner of this fork).
 2. Click **Sync fork**, then **Update branch**.
-   - If GitHub says there's a conflict, don't discard anything. Ask Claude to merge the update for you.
+   - If GitHub says there's a conflict, don't discard anything. Get help merging the update.
 3. GitHub rebuilds the mod by itself (about 15 minutes, watch the **Actions** tab).
 4. A new release only appears when the version number changed. Then follow "Install or update" above.
    If the version number didn't change, open the **Actions** tab, click the newest green **build** run, and
@@ -40,4 +44,4 @@ When kunaiss releases a new version:
 ## If something's wrong
 
 Your radio folder has `radio.log`. Lines starting with `spotify:`, `media:` and `game-sound:` show what
-Spotify did. Send that file to Claude along with what happened and roughly when.
+Spotify did. Keep that file with a note of what happened and roughly when, so it can be looked at.

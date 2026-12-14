@@ -6,6 +6,13 @@ Rename the station, change controls and manage music from the pause menu. Add yo
 
 **[Download installer](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/releases/latest/download/Install-GTA6-Custom-Radio.cmd)** · [Download ZIP](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/releases/latest/download/GTA6-Custom-Radio.zip) · [What's new](.github/release_notes.md) · [All settings](SETTINGS.md)
 
+> **About this fork.** This is a fork of [kunaiss/GTA-6-Custom-Radio-Station](https://github.com/kunaiss/GTA-6-Custom-Radio-Station) with fixes that make Spotify more reliable. Everything else works like the original. Download it from [this fork's releases](https://github.com/dedmuus/GTA-6-Custom-Radio-Station/releases/latest) (use **GTA6-Custom-Radio.zip** and run the installer inside it; the separate `.cmd` downloads the original mod). Updating from the original is explained in [MY-VERSION.md](MY-VERSION.md).
+>
+> **What's fixed here**
+> - **Smoother Spotify while driving.** A bigger safety buffer and top audio priority for the part that records Spotify, so a busy game can't starve it.
+> - **Spotify starts when you get in a car**, including when the car loads already tuned to Custom. A short game freeze no longer pauses Spotify.
+> - **Spotify never stays silent.** If the game closed before it could turn Spotify's volume back up, the mod repairs it on the next start.
+
 ## Quick start
 
 For **GTA VI 1.0.2.1 on Windows** with a VISE-compatible runner. Using Frontier? Read the [Frontier setup instructions](#frontier) first.
@@ -66,7 +73,7 @@ Start a song in Spotify, then select **Spotify** as your source on Custom. You s
 
 When you switch sources or close the game normally, the mod restores the mixer levels it changed. It respects later manual adjustments.
 
-**Advanced → Spotify → Player** defaults to **Automatic**, which prefers the desktop app. **Open Spotify if closed** can launch the app when you select Spotify. Loading a save alone doesn't start it. If your car loads on Custom and Spotify is silent, switch away and back.
+**Advanced → Spotify → Player** defaults to **Automatic**, which prefers the desktop app. **Open Spotify if closed** can launch the app when you select Spotify. Loading a save alone doesn't start it. If your car loads on Custom, Spotify starts on its own.
 
 ### Plex
 

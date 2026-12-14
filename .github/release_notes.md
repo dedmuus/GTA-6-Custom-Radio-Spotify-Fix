@@ -1,6 +1,14 @@
 GTA6 Custom Radio adds your own **Custom** station to GTA VI's radio wheel (PC, game version 1.0.2.1, VISE).
 Play your own music (MP3, FLAC, WAV, OGG, MP4 / M4A / AAC, WMA), YouTube / YouTube Music playlists, your Plex server, or Spotify on it.
 
+### This fork: Spotify fixes
+
+This build is a fork of [kunaiss/GTA-6-Custom-Radio-Station](https://github.com/kunaiss/GTA-6-Custom-Radio-Station) 1.7.3. Install it with **GTA6-Custom-Radio.zip** below (extract it, then run the installer inside). The separate `.cmd` installs the original mod instead.
+
+- **Smoother Spotify while driving.** Spotify has a bigger safety buffer (1.5 s instead of 0.8 s), and the part that records Spotify gets top audio priority.
+- **Spotify starts when you get in a car**, also when the car loads already on Custom. It keeps trying for up to 6 seconds. A short game freeze no longer pauses Spotify.
+- **Spotify never stays silent.** If the game closed before it restored Spotify's own volume, the mod repairs it on the next start.
+
 ### 1.7.3 — Native radio settings on VISE 0.5.0
 
 - Open **Pause → Custom Radio Settings** after your save loads. On VISE 0.5.0 the radio now uses the game's settings screen instead of the separate panel when the native screen is available.
