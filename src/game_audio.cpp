@@ -30,12 +30,17 @@ constexpr uintptr_t kEnqueueIatRva = 0x6794158;
 constexpr uintptr_t kDequeueIatRva = 0x6794148;
 constexpr uint32_t kActivate = 1, kDeactivate = 2, kProcess = 3;
 constexpr unsigned kRate = 48000;                  // the game's decode rate
-constexpr size_t kRing = kRate * 4;                // 4 s of your music, stereo
+constexpr size_t kRing = kRate * 8;                // 8 s of your music, stereo (room for the live lead below)
 constexpr uint64_t kLead = kRate * 35 / 100;       // a new stream starts this far behind the newest sample
 constexpr uint64_t kTooOld = kRate * 2;            // a stream further behind than this jumps forward
 // Spotify through the game comes in live, exactly as fast as it plays, while the game decodes ahead of
 // what you hear: a live source starts further behind so the game never reads past the newest sample.
-constexpr uint64_t kLeadLive = kRate * 80 / 100;
+// Spotify-reliability fork: 0.8 s was too thin. The game decodes in bursts while it streams the world
+// (driving fast), so a live source ran dry and you heard a gap ("stutter"). 1.5 s of margin rides those
+// bursts out; the only cost is Spotify reaching the car speakers about 0.7 s later than before.
+constexpr uint64_t kLeadLive = kRate * 150 / 100;
+// A live stream is only jumped forward when it is this far behind (more room than kTooOld, matching the lead).
+constexpr uint64_t kTooOldLive = kRate * 4;
 std::atomic<bool> g_live{false};
 constexpr float kSameLength = 0.2f;                // seconds
 constexpr uint8_t kCustomSource = 1;               // Custom's songs come from radio_back_country
@@ -210,8 +215,10 @@ void fill(Stream& s, float* out, uint32_t frames, uint32_t ch)
     {
         std::lock_guard<std::mutex> lk(g_ring_mu);
         const uint64_t w = g_written;
-        const uint64_t lead = g_live.load() ? kLeadLive : kLead;
-        if (!s.cursor_set || s.cursor + kTooOld < w || s.cursor > w) {
+        const bool live = g_live.load();
+        const uint64_t lead = live ? kLeadLive : kLead;
+        const uint64_t too_old = live ? kTooOldLive : kTooOld;
+        if (!s.cursor_set || s.cursor + too_old < w || s.cursor > w) {
             s.cursor = w > lead ? w - lead : 0;
             s.cursor_set = true;
             s.refill = false;

@@ -1068,7 +1068,11 @@ void RadioEngine::worker()
         }
         const int media = spot ? stations_[st].media : 0;
         const bool requested = spot && media_requested(st);
-        const bool play = requested && playing_ && GetTickCount64() - hb_ms_.load() <= 300;
+        // Spotify-reliability fork: a game hitch (loading the world while driving, getting into a car) used
+        // to stop the game's ticks for just over 300 ms, which paused Spotify and resumed it a moment later:
+        // a cut you could hear, and sometimes a resume Spotify missed. A real pause of the game is reported
+        // separately (set_playing), so Spotify now only treats ticks stopping for 2 s as a pause.
+        const bool play = requested && playing_ && GetTickCount64() - hb_ms_.load() <= 2000;
         if (!play) spotify_set_playing(false);
         spotify_set_active(requested ? media : 0);
         if (play) spotify_set_playing(true);
