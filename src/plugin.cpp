@@ -749,6 +749,12 @@ const char kDefaultRadioStations[] =
     "# Example:\n"
     "#   CBC Radio One=https://example.com/stream.mp3\n"
     "#\n"
+    "# Optional: add | and a game genre after the address, e.g.  ...stream.mp3 | country\n"
+    "# While that station is Custom's source, Custom has that genre in the world, so passing cars,\n"
+    "# shops and bars that like it may tune to Custom too (they play the same station you hear).\n"
+    "# Genres: pop, modern_rock, classic_rock, rock, country, country_modern, hip_hop, dance,\n"
+    "# smooth_jazz, jazz, soul, eighties, classical, talk_radio, latin, reggae, metal (more in radio.ini).\n"
+    "#\n"
     "# Find a station's stream address at https://www.radio-browser.info (search its name or\n"
     "# frequency, open it, copy the stream link). Save this file, then restart the game.\n"
     "# Lines starting with # are ignored.\n"
@@ -815,12 +821,20 @@ std::vector<fm::Station> load_stations(const std::wstring& path)
     for_each_line(text, [&](const std::string& raw) {
         const std::string line = trim(raw);
         if (line.empty() || line[0] == '#' || line[0] == ';') return;
-        // Name=URL  (split at the '=' that precedes "http")
+        // Name=URL  (split at the '=' that precedes "http"), optionally followed by " | genre"
         const size_t h = line.find("=http");
         if (h == std::string::npos) return;
         fm::Station s;
         s.name = widen(trim(line.substr(0, h)));
-        s.url = trim(line.substr(h + 1));
+        std::string url = trim(line.substr(h + 1));
+        if (const size_t bar = url.rfind('|'); bar != std::string::npos) {
+            std::string g = trim(url.substr(bar + 1));
+            for (char& c : g) c = (char)tolower((unsigned char)c);
+            for (char& c : g) if (c == ' ' || c == '-') c = '_';
+            url = trim(url.substr(0, bar));
+            if (g != "any" && g != "none") s.genre = g;   // a real genre; the game says if it doesn't know it
+        }
+        s.url = url;
         if (!s.name.empty()) out.push_back(std::move(s));
     });
     return out;
@@ -942,6 +956,7 @@ WORD g_pad_prev = 0;
 WORD g_pad_now = 0;
 BYTE g_lt = 0, g_rt = 0;
 bool g_custom_live = false;            // in a vehicle, radio on, Custom tuned (last tick)
+std::string g_world_genre_applied;     // the genre Custom carries in the world mix now (see sync_world_genre)
 bool g_game_sound = false;             // Custom goes through the game's own sound engine
 double g_music_only_timer = 0.0;       // seconds until Custom is set to songs only again
 int g_game_sound_tries = 0;            // game-sound hookup retries left
@@ -1777,6 +1792,21 @@ void announce()
 int g_game_w = 0, g_game_h = 0;   // the game's output size (0 = unknown)
 
 #include "menu_spotify_live.inc"
+// Local radio genres: while a station from radio-stations.txt that names a genre is Custom's source,
+// Custom carries that genre, so cars and places that like it may pick Custom (and play that station).
+// Any other source (Spotify included) uses the World radios setting as before.
+static void sync_world_genre() {
+    std::string want = g_game_sound ? g_cfg.world_genre : std::string("none");
+    if (g_game_sound) {
+        const auto g = g_engine.station_genre(g_engine.station_index());
+        if (!g.empty()) want = g;
+    }
+    if (want == g_world_genre_applied) return;
+    g_world_genre_applied = want;
+    fm::wheel_set_world_genre(want.c_str());
+    fm::wheel_keep_genre(&logf);
+    fm::world_mix_set_policy(&logf, want.c_str(), g_cfg.world_share, g_cfg.wheel_mode);
+}
 #include "menu_integration.inc"
 
 void VISE_CALL on_tick(void*, double dt)
@@ -1962,7 +1992,9 @@ void VISE_CALL on_tick(void*, double dt)
         fm::wheel_set_world_genre(g_game_sound ? g_cfg.world_genre.c_str() : "none");
         fm::world_mix_set_policy(&logf, g_game_sound ? g_cfg.world_genre.c_str() : "none", g_cfg.world_share,
                                  g_cfg.wheel_mode);
+        g_world_genre_applied = g_game_sound ? g_cfg.world_genre : "none";
     }
+    sync_world_genre();
 
     // Radio wheel: add Custom once the name is settled (retries a few times, then gives up). Waits while
     // game sound is still being hooked: the copied station is built differently with and without it.
@@ -2660,6 +2692,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     fm::wheel_set_world_genre(g_game_sound ? g_cfg.world_genre.c_str() : "none");
     fm::world_mix_set_policy(&logf, g_game_sound ? g_cfg.world_genre.c_str() : "none", g_cfg.world_share,
                              g_cfg.wheel_mode);
+    g_world_genre_applied = g_game_sound ? g_cfg.world_genre : "none";
 
     std::vector<std::wstring> files;
     scan_music(dir + L"\\music", files);

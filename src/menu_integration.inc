@@ -41,6 +41,7 @@ static void apply_live_option(const fm::menu::Field& f) {
             fm::wheel_keep_genre(&logf);
         }
         fm::world_mix_set_policy(&logf,genre,g_cfg.world_share,g_cfg.wheel_mode);
+        g_world_genre_applied=genre;   // a local radio station's own genre takes over again next tick
     }
     if ((f.key=="station_name" || f.key=="song_lines") && g_cfg.wheel_mode && g_cfg.custom_text && fm::text_hook_ready()) {
         const auto np=g_engine.now_playing();
