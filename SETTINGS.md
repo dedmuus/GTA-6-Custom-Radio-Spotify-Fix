@@ -123,7 +123,6 @@ Own-player settings apply only when the mod plays audio itself. When game audio 
 | `spotify_player` | Advanced | `auto` | Automatic prefers the desktop app, which supports the game's directional sound and muffling. The web player uses your browser's audio directly. Takes effect next time you select Spotify. |
 | `spotify_launch` | Advanced | `1` | Starts the closed Spotify desktop app when you request playback, not just because Spotify was saved as the last source. Does not open the web player. Used the next time you select Spotify. |
 | `spotify_boost` | Advanced | `0` | Adds gain to Spotify audio captured and played through the game. Uses desktop app capture and adds gain on top of automatic leveling. The slider runs from -12 to +18 dB (40% = 0 dB). The web player is unaffected. Opening Settings does not rewrite an older out-of-range INI value. |
-| `radio_city` | Settings | (empty) | Your city, for **Find stations near me** on the Local Radio page. The mod looks the city up (Open-Meteo geocoding) and lists internet streams of radio stations near it (Radio Browser). Add a country to pick the right one, e.g. `Springfield, US`. |
 | `apple_music` | INI only | `0` | Adds Apple Music if the mod was built with experimental support. Not available in the standard build. |
 | `apple_music_player` | INI only | `auto` | Chooses which Apple Music app or web session to control. Experimental builds also support `window` for window-title metadata. |
 | `apple_music_launch` | INI only | `1` | Opens Apple Music when its source is selected and no player is open. |

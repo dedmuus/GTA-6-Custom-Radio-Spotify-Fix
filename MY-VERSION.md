@@ -1,7 +1,7 @@
 # About this version of GTA6 Custom Radio
 
 This is a copy (a "fork") of [kunaiss/GTA-6-Custom-Radio-Station](https://github.com/kunaiss/GTA-6-Custom-Radio-Station)
-with fixes that make Spotify more reliable, and local radio stations. Everything else works exactly like the original.
+with fixes that make Spotify more reliable. Everything else works exactly like the original.
 
 ## What's different
 
@@ -11,10 +11,10 @@ with fixes that make Spotify more reliable, and local radio stations. Everything
   paused Spotify and started it again. Now that takes 2 s.
 - **Spotify starts when you get in a car.** The mod keeps pressing play for up to 6 seconds until Spotify
   really plays, instead of trying once.
+- **Spotify starts in a car that loads already on Custom.** Before, Spotify only started when you tuned
+  to Custom yourself.
 - **Spotify never stays silent.** If the game closed before it could turn Spotify's own volume back up,
   Spotify was silent everywhere. The mod now repairs that on the next start.
-- **Local radio.** Real radio stations as Custom sources: type your city in **Sources → Your city**, open
-  **Local Radio**, choose **Find stations near** your city, and turn on the ones you want. See the README.
 - The only side effect: Spotify reaches the car speakers about 0.7 s later than before.
 
 ## Install or update the mod in your game
@@ -44,5 +44,4 @@ When kunaiss releases a new version:
 ## If something's wrong
 
 Your radio folder has `radio.log`. Lines starting with `spotify:`, `media:` and `game-sound:` show what
-Spotify did, and `custom-radio:` lines show the local radio stations. Keep that file with a note of what
-happened and roughly when, so it can be looked at.
+Spotify did. Keep that file with a note of what happened and roughly when, so it can be looked at.
