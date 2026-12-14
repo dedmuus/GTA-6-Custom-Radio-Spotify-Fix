@@ -13,6 +13,7 @@
 #include <audioclientactivationparams.h>
 #include <tlhelp32.h>
 #include <wrl/implements.h>
+#include <avrt.h>
 
 #include <algorithm>
 #include <atomic>
@@ -21,6 +22,7 @@
 #include <vector>
 
 #pragma comment(lib, "mmdevapi.lib")
+#pragma comment(lib, "avrt.lib")
 
 namespace fm {
 namespace {
@@ -33,6 +35,8 @@ std::atomic<bool> g_run{false}, g_on{false}, g_ok{false}, g_failed{false};
 std::atomic<float> g_gain{1.0f};
 std::atomic<float> g_boost{1.0f};   // your extra loudness on top of the automatic level (1 = none)
 std::thread g_thread;
+// Spotify's mixer volume, measured on a thread of its own (see watch_volume). -1 = no Spotify sound session.
+std::atomic<float> g_mixer_vol{-1.f};
 
 struct Activation
     : Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, Microsoft::WRL::FtmBase,
@@ -147,7 +151,7 @@ ComPtr<IAudioClient> open_capture(DWORD pid, HRESULT* why)
     wf.nBlockAlign = 8;
     wf.nAvgBytesPerSec = 48000 * 8;
     *why = h->client->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-                                 2000000, 0, &wf, nullptr);
+                                 10000000, 0, &wf, nullptr);   // 1 s: a busy game frame can't overflow it
     if (FAILED(*why)) return nullptr;
     return h->client;
 }
@@ -168,16 +172,62 @@ BOOL CALLBACK find_window(HWND w, LPARAM out)
     return FALSE;
 }
 
+// Spotify-reliability fork: looking up Spotify's mixer volume walks every sound device and session and
+// opens processes. It used to run on the recording thread every 200 ms, which held up the recording
+// right when the game was busiest (driving). It now runs here, and a single missed reading (a session
+// briefly gone while Spotify changes tracks) no longer turns the music to silence: the last good value
+// is kept for a moment.
+void watch_volume()
+{
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    bool told_lost = false, told_loud = false;
+    ULONGLONG lost_since = 0, loud_since = 0, good_at = 0;
+    while (g_run.load()) {
+        if (!g_on.load()) { g_mixer_vol = -1.f; good_at = 0; Sleep(100); continue; }   // never reuse an old reading
+        const ULONGLONG now = GetTickCount64();
+        const float vol = spotify_mixer_volume();
+        if (vol >= 0.f) { g_mixer_vol = vol; good_at = now; }
+        else if (now - good_at > 1500) g_mixer_vol = vol;   // really gone, not a blip
+        // Recording, but no Spotify sound anywhere for a while: say so once (it plays nowhere the mod can see).
+        if (vol >= 0.f) { lost_since = 0; told_lost = false; }
+        else if (!lost_since) lost_since = now;
+        else if (!told_lost && now - lost_since > 8000 && g_log) {
+            g_log("spotify: Spotify has no sound on any output device the mod can see (is it playing? a "
+                  "device of its own in Windows' volume mixer?)");
+            told_lost = true;
+        }
+        // Playing, but not turned down: it's heard directly (and the game gets silence). The media
+        // helper turns it down within a moment; say so if that doesn't happen.
+        if (vol > 0.02f) {
+            if (!loud_since) loud_since = now;
+            else if (!told_loud && now - loud_since > 3000 && g_log) {
+                g_log("spotify: Spotify plays at its own volume (%.0f%%), so it's heard directly; the mod "
+                      "couldn't turn it down", vol * 100.0f);
+                told_loud = true;
+            }
+        } else {
+            loud_since = 0;
+            if (told_loud && vol > 0.f && g_log) { g_log("spotify: Spotify is turned down again; its sound goes through the game"); told_loud = false; }
+        }
+        Sleep(200);
+    }
+    CoUninitialize();
+}
+
 void run()
 {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    // Spotify-reliability fork: the recording thread gets Windows' audio priority (MMCSS), so the game
+    // using every CPU core while driving doesn't starve it (starved, it delivered Spotify in gaps).
+    DWORD mmcss_task = 0;
+    HANDLE mmcss = AvSetMmThreadCharacteristicsW(L"Pro Audio", &mmcss_task);
+    if (!mmcss) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    std::thread volume_thread(watch_volume);
     ComPtr<IAudioClient> client;
     ComPtr<IAudioCaptureClient> cap;
     DWORD pid = 0;
-    ULONGLONG retry_at = 0, vol_at = 0;
-    float vol = -1.f;
-    bool told_fail = false, told_ok = false, told_lost = false, told_loud = false;
-    ULONGLONG lost_since = 0, loud_since = 0;
+    ULONGLONG retry_at = 0;
+    bool told_fail = false, told_ok = false;
     std::vector<int16_t> pcm;
     double lvl_ms = -1.0;   // Spotify's recent loudness (mean square), -1 = not measured yet
     double agc = 4.0;       // gain towards a normal music level (starts at +12 dB)
@@ -230,33 +280,9 @@ void run()
                 continue;
             }
         }
-        // Spotify's actual mixer volume: the recording is turned back up by it. Only while it really is
-        // turned down (never a loud burst while the volume changes).
-        if (now >= vol_at) {
-            vol_at = now + 200;
-            vol = spotify_mixer_volume();
-            // Recording, but no Spotify sound anywhere for a while: say so once (it plays nowhere the mod can see).
-            if (vol >= 0.f) { lost_since = 0; told_lost = false; }
-            else if (!lost_since) lost_since = now;
-            else if (!told_lost && now - lost_since > 8000 && g_log) {
-                g_log("spotify: Spotify has no sound on any output device the mod can see (is it playing? a "
-                      "device of its own in Windows' volume mixer?)");
-                told_lost = true;
-            }
-            // Playing, but not turned down: it's heard directly (and the game gets silence). The media
-            // helper turns it down within a moment; say so if that doesn't happen.
-            if (vol > 0.02f) {
-                if (!loud_since) loud_since = now;
-                else if (!told_loud && now - loud_since > 3000 && g_log) {
-                    g_log("spotify: Spotify plays at its own volume (%.0f%%), so it's heard directly; the mod "
-                          "couldn't turn it down", vol * 100.0f);
-                    told_loud = true;
-                }
-            } else {
-                loud_since = 0;
-                if (told_loud && vol > 0.f && g_log) { g_log("spotify: Spotify is turned down again; its sound goes through the game"); told_loud = false; }
-            }
-        }
+        // Spotify's actual mixer volume (watch_volume): the recording is turned back up by it. Only while it
+        // really is turned down (never a loud burst while the volume changes).
+        const float vol = g_mixer_vol.load();
         Sleep(10);
         UINT32 pkt = 0;
         while (SUCCEEDED(cap->GetNextPacketSize(&pkt)) && pkt) {
@@ -305,6 +331,8 @@ void run()
         }
     }
     close();
+    if (volume_thread.joinable()) volume_thread.join();
+    if (mmcss) AvRevertMmThreadCharacteristics(mmcss);
     CoUninitialize();
 }
 

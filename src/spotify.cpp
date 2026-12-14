@@ -431,6 +431,12 @@ void run()
     GlobalSystemMediaTransportControlsSession cur{nullptr};   // the player being steered
     bool you_paused = false;      // you paused the player in its app while Custom played it
     bool seen_playing = false;    // playing at the last look
+    // Spotify-reliability fork: after Custom asks the player to start, keep asking for a few seconds until
+    // it really plays. One request used to be all: right after a pause (getting out of the car and back in)
+    // Windows can still report "playing", so no play was sent, the pause then landed, and that pause was
+    // taken for one you made yourself, leaving Spotify silent in the car.
+    ULONGLONG ensure_until = 0, next_play_try = 0;
+    ULONGLONG stopped_since = 0;  // when the player stopped playing while Custom wanted it (0 = playing)
     bool unmute_next = false;     // unmute it with the next volume change
     ULONGLONG next_poll = 0;
     AppleApp apple;
@@ -578,24 +584,38 @@ void run()
                 if (!pb_now) continue;
                 const bool is_playing =
                     pb_now.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+                const ULONGLONG tnow = GetTickCount64();
                 if (last_play == -1) {
                     // Just became the source. At game start (not heard yet) whatever plays is left alone.
                     last_play = want;
                     you_paused = false;
-                    if (want && !is_playing) s.TryPlayAsync().get();
+                    if (want) { ensure_until = tnow + 6000; next_play_try = 0; }
                 } else if (want != last_play) {
                     last_play = want;
                     if (!want) {
+                        ensure_until = 0;
                         mixer.release_later();
                         unmute_next=true;
                         if(is_playing)s.TryPauseAsync().get();
                     }
-                    else if (want && !is_playing && !you_paused) s.TryPlayAsync().get();
-                } else if (want && seen_playing && !is_playing) {
-                    you_paused = true;   // you paused it in the app while Custom played it
+                    else if (!you_paused) { ensure_until = tnow + 6000; next_play_try = 0; }
                 }
+                if (want && tnow < ensure_until) {
+                    // Making sure it starts: press play (at most once a second) whenever it isn't playing.
+                    you_paused = false;
+                    if (!is_playing && tnow >= next_play_try) {
+                        next_play_try = tnow + 1000;
+                        s.TryPlayAsync().get();
+                    }
+                } else if (want && seen_playing && !is_playing) {
+                    if (!stopped_since) stopped_since = tnow;
+                }
+                // You paused it in the app while Custom played it: only once it has stayed paused for 2 s
+                // (a track change or a buffering moment isn't a pause of yours).
+                if (want && !is_playing && stopped_since && tnow - stopped_since >= 2000) you_paused = true;
+                if (is_playing || !want) stopped_since = 0;
                 if (is_playing) you_paused = false;
-                seen_playing = is_playing;
+                if (is_playing || !stopped_since) seen_playing = is_playing;
                 // Scrubbing.
                 if (const int ms = g_seek_ms.exchange(0)) {
                     const auto tl = s.GetTimelineProperties();
