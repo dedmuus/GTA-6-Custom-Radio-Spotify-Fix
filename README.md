@@ -6,7 +6,7 @@ Rename the station, change controls and manage music from the pause menu. Add yo
 
 **[Download installer](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/releases/latest/download/Install-GTA6-Custom-Radio.cmd)** · [Download ZIP](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/releases/latest/download/GTA6-Custom-Radio.zip) · [What's new](.github/release_notes.md) · [All settings](SETTINGS.md)
 
-> **About this fork.** This is a fork of [kunaiss/GTA-6-Custom-Radio-Station](https://github.com/kunaiss/GTA-6-Custom-Radio-Station) with fixes that make Spotify more reliable. Everything else works like the original. Download it from [this fork's releases](https://github.com/dedmuus/GTA-6-Custom-Radio-Station/releases/latest) (use **GTA6-Custom-Radio.zip** and run the installer inside it; the separate `.cmd` downloads the original mod). Updating from the original is explained in [MY-VERSION.md](MY-VERSION.md).
+> **About this fork.** This is a fork of [kunaiss/GTA-6-Custom-Radio-Station](https://github.com/kunaiss/GTA-6-Custom-Radio-Station) with fixes that make Spotify more reliable. Everything else works like the original. Download it from [this fork's releases](https://github.com/dedmuus/GTA-6-Custom-Radio-Spotify-Fix/releases/latest) (use **GTA6-Custom-Radio.zip** and run the installer inside it; the separate `.cmd` downloads the original mod). Updating from the original is explained in [MY-VERSION.md](MY-VERSION.md).
 >
 > **What's fixed here**
 > - **Smoother Spotify while driving.** A bigger safety buffer and top audio priority for the part that records Spotify, so a busy game can't starve it.
