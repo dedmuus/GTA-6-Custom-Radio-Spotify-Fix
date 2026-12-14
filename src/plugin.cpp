@@ -38,6 +38,7 @@
 #include "spotify_capture.hpp"
 #include "youtube.hpp"
 #include "plex.hpp"
+#include "radio_finder.hpp"
 #include "spotify.hpp"
 #include "level.hpp"
 
@@ -188,6 +189,7 @@ struct Config {
     std::string apple_music_player = "auto";
     bool apple_music_launch = true;
     float spotify_boost = 0.0f;                       // dB on top of Spotify's automatic level
+    std::string radio_city;                           // local radio: where "Find stations near me" looks
     float music_boost = 6.0f;                         // dB on Custom heard through the game (game_sound=1)
     bool level_songs = true;                          // even out how loud songs are (ReplayGain / measured)
     float level_target = -12.0f;                      // LUFS every song is brought to
@@ -407,7 +409,11 @@ const char kDefaultIni[] =
     "; With the Spotify app and game_sound=1, Spotify is heard through the game like your music (the app\n"
     "; itself is turned almost silent meanwhile) and brought to a normal music level automatically.\n"
     "; spotify_boost: extra loudness in dB on top of that (e.g. 3 = louder, -3 = quieter)\n"
-    "spotify_boost=0\n";
+    "spotify_boost=0\n"
+    ";\n"
+    "; Local radio: your city, for \"Find stations near me\" in Settings > Sources > Local Radio\n"
+    "; (e.g. Chicago, or Chicago, US). Leave empty if you don't use it.\n"
+    "radio_city=\n";
 
 std::string trim(std::string s)
 {
@@ -604,6 +610,7 @@ Config parse_config(const std::string& text)
         else if (k == "WORLD_GENRE") c.world_genre = v;
         else if (k == "WORLD_SHARE") c.world_share = atoi(v.c_str());
         else if (k == "SPOTIFY_BOOST") c.spotify_boost = (float)atof(v.c_str());
+        else if (k == "RADIO_CITY") c.radio_city = v;
         else if (k == "APPLE_MUSIC_LAUNCH") c.apple_music_launch = atoi(v.c_str()) != 0;
         else if (k == "YOUTUBE_AUTO_DOWNLOAD") c.yt_auto_download = atoi(v.c_str()) != 0;
         else if (k == "YOUTUBE_AUTO_UPDATE") c.yt_auto_update = atoi(v.c_str()) != 0;
@@ -738,6 +745,32 @@ std::vector<fm::Station> load_youtube(const std::wstring& path, bool* loaded = n
     return out;
 }
 
+const char kDefaultRadioStations[] =
+    "# GTA6 Custom Radio - local radio stations\n"
+    "#\n"
+    "# Each line is one station: its name, an equals sign, then its internet stream address.\n"
+    "# Every station becomes a source on Custom, next to Spotify: switch to it with Page Down on\n"
+    "# keyboard, X on Xbox or Square on PlayStation while the radio wheel is open.\n"
+    "# Live radio can't be paused, rewound or skipped through. Next and previous switch stations.\n"
+    "#\n"
+    "# The easy way: type your city in Settings > Sources > Your city, then open Local Radio and\n"
+    "# choose Find stations near your city. Turn stations on or off there, then restart the game.\n"
+    "#\n"
+    "# Example:\n"
+    "#   My Station=https://example.com/stream.mp3\n"
+    "# A line that starts with #off is a station that is turned off.\n"
+    "#\n"
+    "# Optional: add | and a game genre after the address, e.g.  ...stream.mp3 | country\n"
+    "# While that station is Custom's source, Custom has that genre in the world, so passing cars,\n"
+    "# shops and bars that like it may tune to Custom too (they play the same station you hear).\n"
+    "# Genres: pop, modern_rock, classic_rock, rock, country, country_modern, hip_hop, dance,\n"
+    "# smooth_jazz, jazz, soul, eighties, classical, talk_radio, latin, reggae, metal (more in radio.ini).\n"
+    "#\n"
+    "# Find a station's stream address at https://www.radio-browser.info (search its name or\n"
+    "# frequency, open it, copy the stream link). Save this file, then restart the game.\n"
+    "# Lines starting with # are ignored.\n"
+    "\n";
+
 const char kDefaultPlex[] =
     "# GTA6 Custom Radio - Plex Media Server\n"
     "#\n"
@@ -799,12 +832,20 @@ std::vector<fm::Station> load_stations(const std::wstring& path)
     for_each_line(text, [&](const std::string& raw) {
         const std::string line = trim(raw);
         if (line.empty() || line[0] == '#' || line[0] == ';') return;
-        // Name=URL  (split at the '=' that precedes "http")
+        // Name=URL  (split at the '=' that precedes "http"), optionally followed by " | genre"
         const size_t h = line.find("=http");
         if (h == std::string::npos) return;
         fm::Station s;
         s.name = widen(trim(line.substr(0, h)));
-        s.url = trim(line.substr(h + 1));
+        std::string url = trim(line.substr(h + 1));
+        if (const size_t bar = url.rfind('|'); bar != std::string::npos) {
+            std::string g = trim(url.substr(bar + 1));
+            for (char& c : g) c = (char)tolower((unsigned char)c);
+            for (char& c : g) if (c == ' ' || c == '-') c = '_';
+            url = trim(url.substr(0, bar));
+            if (g != "any" && g != "none") s.genre = g;   // a real genre; the game says if it doesn't know it
+        }
+        s.url = url;
         if (!s.name.empty()) out.push_back(std::move(s));
     });
     return out;
@@ -926,6 +967,7 @@ WORD g_pad_prev = 0;
 WORD g_pad_now = 0;
 BYTE g_lt = 0, g_rt = 0;
 bool g_custom_live = false;            // in a vehicle, radio on, Custom tuned (last tick)
+std::string g_world_genre_applied;     // the genre Custom carries in the world mix now (see sync_world_genre)
 bool g_game_sound = false;             // Custom goes through the game's own sound engine
 double g_music_only_timer = 0.0;       // seconds until Custom is set to songs only again
 int g_game_sound_tries = 0;            // game-sound hookup retries left
@@ -1761,6 +1803,21 @@ void announce()
 int g_game_w = 0, g_game_h = 0;   // the game's output size (0 = unknown)
 
 #include "menu_spotify_live.inc"
+// Local radio genres: while a station from radio-stations.txt that names a genre is Custom's source,
+// Custom carries that genre, so cars and places that like it may pick Custom (and play that station).
+// Any other source (Spotify included) uses the World radios setting as before.
+static void sync_world_genre() {
+    std::string want = g_game_sound ? g_cfg.world_genre : std::string("none");
+    if (g_game_sound) {
+        const auto g = g_engine.station_genre(g_engine.station_index());
+        if (!g.empty()) want = g;
+    }
+    if (want == g_world_genre_applied) return;
+    g_world_genre_applied = want;
+    fm::wheel_set_world_genre(want.c_str());
+    fm::wheel_keep_genre(&logf);
+    fm::world_mix_set_policy(&logf, want.c_str(), g_cfg.world_share, g_cfg.wheel_mode);
+}
 #include "menu_integration.inc"
 
 void VISE_CALL on_tick(void*, double dt)
@@ -1946,7 +2003,9 @@ void VISE_CALL on_tick(void*, double dt)
         fm::wheel_set_world_genre(g_game_sound ? g_cfg.world_genre.c_str() : "none");
         fm::world_mix_set_policy(&logf, g_game_sound ? g_cfg.world_genre.c_str() : "none", g_cfg.world_share,
                                  g_cfg.wheel_mode);
+        g_world_genre_applied = g_game_sound ? g_cfg.world_genre : "none";
     }
+    sync_world_genre();
 
     // Radio wheel: add Custom once the name is settled (retries a few times, then gives up). Waits while
     // game sound is still being hooked: the copied station is built differently with and without it.
@@ -2648,6 +2707,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     fm::wheel_set_world_genre(g_game_sound ? g_cfg.world_genre.c_str() : "none");
     fm::world_mix_set_policy(&logf, g_game_sound ? g_cfg.world_genre.c_str() : "none", g_cfg.world_share,
                              g_cfg.wheel_mode);
+    g_world_genre_applied = g_game_sound ? g_cfg.world_genre : "none";
 
     std::vector<std::wstring> files;
     scan_music(dir + L"\\music", files);
@@ -2713,6 +2773,20 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     } else if (!plex.cfg.server.empty() || !plex.cfg.token.empty()) {
         logf("plex: plex.txt needs both server= and token= filled in; Plex is off");
     }
+    // Local radio: internet streams of real radio stations, one source each (radio-stations.txt).
+    write_text_if_missing(dir + L"\\radio-stations.txt", kDefaultRadioStations);
+    {
+        size_t added = 0;
+        for (auto& s : load_stations(dir + L"\\radio-stations.txt")) {
+            if (stations.size() >= startup_source_limit) {
+                logf("custom-radio: no free source for radio station %s", narrow(s.name).c_str());
+                continue;
+            }
+            stations.push_back(std::move(s));
+            ++added;
+        }
+        if (added) logf("custom-radio: %zu local radio station(s) from radio-stations.txt", added);
+    }
 
     logf("custom-radio: %zu music files, mode=%s, data folder %s", files.size(),
          g_cfg.wheel_mode ? "wheel" : g_cfg.radio_off_mode ? "radio_off" : "hotkey", narrow(dir).c_str());
@@ -2750,7 +2824,8 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         else if(s.url.starts_with("plex:")){
             const auto name=s.url.substr(5);
             source_ids[i]=upper(name)=="LIBRARY"?plex_id("library"):plex_scope+source_key("name:",name);
-        }else source_ids[i]=youtube_id(s.url);
+        }else if(!s.youtube)source_ids[i]="radio:"+s.url;
+        else source_ids[i]=youtube_id(s.url);
     }
     const int start=initial_source(stations,plex.on());
     if(pending_source.empty() && g_saved_id.empty() && !g_saved_source.empty() &&
@@ -2782,6 +2857,10 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         fm::spotcap_set_boost_db(g_cfg.spotify_boost);
         fm::game_feed_set_boost_db(g_cfg.music_boost);
     }
+    // Local radio in AAC / HLS needs ffmpeg, which comes with the YouTube tools: start them too.
+    bool has_radio = false;
+    for (const auto& s : stations) has_radio |= !s.url.empty() && !s.youtube && s.media == 0;
+    if (yt_urls.empty() && has_radio) fm::yt_start(&logf, yt_config(), {}, [](int, std::vector<fm::YtTrack>) {});
     if (!yt_urls.empty()) {
         fm::yt_start(&logf, yt_config(), yt_urls, [yt_station](int i, std::vector<fm::YtTrack> t) {
             if (i >= 0 && i < (int)yt_station.size()) g_engine.set_tracks(yt_station[i], std::move(t));

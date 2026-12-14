@@ -112,7 +112,7 @@ static int check_native_radio(){
         REQUIRE(help.find("Saves automatically.")==std::string::npos);
     }
     REQUIRE(!field("pad_scrub_hold") && ix("pad_scrub_hold")==n.items().size());
-    REQUIRE(expected==51 && hidden==36);
+    REQUIRE(expected==52 && hidden==36);
     REQUIRE(row("volume").label=="Custom Radio (%)" && row("game_radio_volume").label=="Built-in stations (%)");
     REQUIRE(row("volume").help.find("100%")!=std::string::npos);
     REQUIRE(row("key_pause").label=="Play / pause: Pause");
@@ -245,7 +245,7 @@ static int check_native_radio(){
     }
     REQUIRE(controls==std::vector<std::string>({"CONTROLLER - RADIO WHEEL","KEYBOARD SHORTCUTS"}));
     REQUIRE(advanced==std::vector<std::string>({"AUDIO","PLAYBACK","YOUTUBE","SPOTIFY","CONTROLLER - ANYTIME"}));
-    REQUIRE(n.items().size()==53);
+    REQUIRE(n.items().size()==55);   // 52 settings, Local Files, YouTube Links, Local Radio
     REQUIRE(change("key_vol_down") && change("record") && n.input("[",false,true) && change("save"));
     REQUIRE(change("key_vol_up") && change("record") && n.input("]",false,true) && change("save"));
     REQUIRE(command(8,"key_vol_up") && data["key_vol_up"]=="=" && data["key_vol_down"]=="[");

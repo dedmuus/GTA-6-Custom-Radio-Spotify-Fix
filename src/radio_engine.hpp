@@ -26,6 +26,7 @@ struct Station {
     std::string  url;    // empty = local music station
     bool youtube = false;   // url is a YouTube / YouTube Music link (songs come from set_tracks)
     int  media = 0;         // 1 = Spotify, 2 = Apple Music: an app / web player steered through Windows' media controls
+    std::string genre;      // local radio: the game genre Custom carries while this station plays ("" = the setting's)
 };
 
 struct NowPlaying {
@@ -84,6 +85,7 @@ public:
     int          add_station(Station s);
     static constexpr int kMaxLibraryStations=64, kMaxStations=kMaxLibraryStations+1; // Spotify has its own slot
     std::wstring station_name(int i) const;
+    std::string station_genre(int i) const { return (i >= 0 && i < count()) ? stations_[i].genre : std::string(); }
     // Takes a source off Custom (or puts it back), e.g. a link removed from youtube.txt while the game
     // runs. Its place stays (indices don't move); switching sources skips it. Taking off the source that
     // plays moves to the next one.

@@ -24,6 +24,7 @@ struct Placement {
     const char* wheel_key=nullptr;
 };
 constexpr Placement settings_order[]={
+    {"radio_city",sources_tab,"Library","Your city"},
     {"pad_wheel_next_track",controls_tab,wheel_section,"Next song"},
     {"pad_wheel_prev_track",controls_tab,wheel_section,"Previous song"},
     {"scrub_step_seconds",controls_tab,wheel_section,"Seek step (seconds)"},
@@ -176,6 +177,7 @@ void NativePane::refresh(){
         if(t==sources_tab){
             add(t,"Library","files.open","Local Files","Browse your songs, open the music folder or remove a song from your library.",NativeRow::action,0,1,true);
             add(t,"Library","links.open","YouTube Links","Add or remove YouTube and YouTube Music links, or retry a failed link.\n\n"+youtube_access,NativeRow::action,0,1,true);
+            add(t,"Library","radio.open","Local Radio","Find radio stations near your city and choose which ones to hear. Each station that is on becomes a Custom source you can switch to, like Spotify.",NativeRow::action,0,1,true);
         }
         for(const auto f:pages[t]){
             auto p=placement(*f);
@@ -351,17 +353,24 @@ void NativePane::restore(const Field* f,std::string from){
     menu.message=!failure.empty()?"Could not restore defaults. "+failure:
         (f?"Default restored.":"Defaults restored for this tab.");
 }
+// Bound the number of live native widgets. Overflow is navigable in both directions.
+static constexpr int library_window=128;
 void NativePane::load_library(){
+    if(radio){
+        stations=menu.act.radio_list?menu.act.radio_list():std::vector<RadioEntry>{};
+        if(int(stations.size())>library_window)stations.resize(library_window);
+        status.clear();status_due=0;
+        return;
+    }
     auto& lib=youtube?links:files;
     lib.cancel();
     if(youtube && menu.act.links)lib.load(menu.act.links());
     if(!youtube && menu.act.local_files)lib.load(menu.act.local_files());
     status.clear();status_due=0;
 }
-// Bound the number of live native widgets. Overflow is navigable in both directions.
-static constexpr int library_window=128;
 void NativePane::context_rows(){
     if(page==Page::value){draft_rows();return;}
+    if(radio){radio_rows();return;}
     auto& lib=youtube?links:files;
     const std::string title=youtube?"YouTube links":"Local files";
     if(page==Page::library){
@@ -398,7 +407,67 @@ void NativePane::context_rows(){
         action(title,"item.remove",youtube?"Remove link...":"Remove song...",info);
     }
 }
+static std::string genre_name(std::string g){
+    for(auto& c:g)if(c=='_')c=' ';
+    if(g=="eighties")return "80s";
+    if(g=="talk radio")return "talk";
+    if(g=="country modern")return "country";
+    if(g=="pop rnb")return "R&B";
+    if(g=="club house")return "house";
+    if(g=="club techno")return "techno";
+    if(g=="meditation")return "chill";
+    return g;
+}
+void NativePane::radio_rows(){
+    const std::string title="Local radio";
+    const auto* city_field=field("radio_city");
+    std::string city=city_field?menu.setting(*city_field):"";
+    while(!city.empty() && city.back()==' ')city.pop_back();
+    while(!city.empty() && city.front()==' ')city.erase(0,1);
+    if(radio_busy)action(title,"radio.find","Searching...","Looking for stations near "+city+". This takes a few seconds.",false);
+    else action(title,"radio.find",city.empty()?"Find stations near me":"Find stations near "+city,
+        city.empty()?"Type your city first: go back and select Your city, just below Local Radio.":
+        "Adds radio stations near "+city+" to your list. Stations already in your list stay as they are.\n\n"
+        "Wrong place? Add the country to Your city, e.g. "+city+", US.");
+    int on=0;
+    for(const auto& s:stations)on+=s.on?1:0;
+    const int total=int(stations.size());
+    for(int i=0;i<total;++i){
+        const auto& s=stations[i];
+        std::string help=s.on?"On: a Custom source you can switch to.":"Off: not on Custom.";
+        help+="\n\n"+(s.genre.empty()?std::string("No genre: only you hear it, cars and shops don't."):
+            "Genre: "+genre_name(s.genre)+". Cars and shops that like it may tune in while you play it.");
+        help+="\n\nRestart the game after changes.";
+        add(current_tab,title,"station."+std::to_string(i),s.name+(s.genre.empty()?"":" ("+genre_name(s.genre)+")"),
+            std::move(help),NativeRow::toggle,s.on?1:0,1,true);
+    }
+    if(!total)action(title,"empty","No stations yet","Choose Find stations near your city to fill your list.",false);
+    action(title,"refresh","Refresh list",std::to_string(on)+" of "+std::to_string(total)+" stations are on.");
+    action(title,"radio.notepad","Edit list in Notepad","Add a station by hand, or change a name or genre. Save the file, then choose Refresh list.");
+}
+void NativePane::radio_event(const std::string& id){
+    auto& a=menu.act;
+    if(id=="radio.find"){
+        if(a.radio_find)menu.message=a.radio_find();
+        radio_busy=menu.message.ends_with("...");
+        navigate(Page::library,id);
+    }else if(id=="radio.notepad"){
+        if(a.radio_stations)menu.message=a.radio_stations();
+    }else if(id=="refresh"){
+        load_library();
+        menu.message="List refreshed.";
+        navigate(Page::library,id);
+    }else if(id.starts_with("station.")){
+        const int i=std::stoi(id.substr(8)); // IDs are generated above, never names.
+        if(i<0 || i>=int(stations.size()) || !a.radio_set)return;
+        const bool on=event_value!=0;
+        menu.message=a.radio_set(stations[i].url,on);
+        load_library();
+        navigate(Page::library,id);
+    }
+}
 void NativePane::library_event(const std::string& id){
+    if(radio){radio_event(id);return;}
     auto& lib=youtube?links:files;
     auto& a=menu.act;
     if(id=="list" || id=="no"){back();return;}
@@ -594,10 +663,14 @@ bool NativePane::apply(unsigned ix,int value,uint32_t token){
     if(menu.pending_slider && menu.pending_slider!=f)menu.flush_slider();
     feedback=id; menu.message.clear();
 
+    event_value=value;
     if(page==Page::value)draft_event(id,value);
     else if(page!=Page::root)library_event(id);
-    else if(id=="files.open" || id=="links.open"){
-        cancel();return_id=id;youtube=id=="links.open";
+    else if(id=="radio.open"){
+        cancel();return_id=id;youtube=false;radio=true;
+        load_library();navigate(Page::library,"radio.find");
+    }else if(id=="files.open" || id=="links.open"){
+        cancel();return_id=id;youtube=id=="links.open";radio=false;
         load_library();navigate(Page::library,youtube?"links.add":"files.folder");
     }else if(f && menu.loaded && menu.show_field(*f,f->tier)){
         if(row.kind==NativeRow::action)select_edit(*f);
@@ -644,6 +717,20 @@ bool NativePane::update(uint64_t now){
         feedback=menu.pending_slider->key;
         menu.flush_slider();
         changed=true;
+    }
+    if(radio_busy && now>=status_due){
+        status_due=now+500;
+        std::string msg;
+        if(menu.act.radio_find_done && menu.act.radio_find_done(msg)){
+            radio_busy=false;
+            if(radio && page==Page::library){
+                load_library();
+                menu.message=msg;
+                feedback="radio.find";
+                navigate(Page::library,"radio.find");
+            }
+            changed=true;
+        }
     }
     if(page==Page::item && youtube && now>=status_due){
         status_due=now+750;
