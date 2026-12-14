@@ -328,10 +328,11 @@ void run()
             if (!rate_since) { rate_since = t; rate_frames = 0; drops = 0; }
             else if (t - rate_since >= 10000) {
                 const double pct = rate_frames * 100.0 / (48.0 * (double)(t - rate_since));
-                if ((pct < 97.0 || drops) && t >= rate_note_at && g_log) {
+                if (t >= rate_note_at && g_log) {   // once a minute: how much arrived, and Spotify's level
                     rate_note_at = t + 60000;
-                    g_log("spotify: only %.0f%% of Spotify's sound arrived in the last %.0f s (%u drop(s) by Windows; normal if Spotify was paused)",
-                          pct, (t - rate_since) / 1000.0, drops);
+                    g_log("spotify: %.0f%% of Spotify's sound arrived in the last %.0f s (%u drop(s) by Windows; less "
+                          "is normal while Spotify is paused), mixer volume %.4f, level gain %+.1f dB",
+                          pct, (t - rate_since) / 1000.0, drops, (double)vol, 20.0 * std::log10((std::max)(agc, 1e-4)));
                 }
                 rate_since = t; rate_frames = 0; drops = 0;
             }
