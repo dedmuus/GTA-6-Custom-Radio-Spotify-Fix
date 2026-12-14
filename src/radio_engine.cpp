@@ -532,45 +532,8 @@ std::string playlist_first_url(const std::string& body)
     return {};
 }
 
-// Local radio in other formats (AAC, Ogg, HLS .m3u8, which most stations use now): ffmpeg, the one the
-// YouTube tools download, reads the station and decodes it to 48 kHz stereo.
-struct FfmpegStream : Source {
-    PcmProcess proc;
-    bool ok = false;
-    explicit FfmpegStream(const std::string& url)
-    {
-        channels = 2;
-        rate = 48000;
-        ok = proc.start(url, 0, false, false);
-    }
-    ~FfmpegStream() override { proc.stop(); }
-    size_t read(int16_t* o, size_t f) override { return ok ? proc.read(o, f) : 0; }
-    bool waiting() override { return ok && !proc.ready(); }
-};
-
-std::unique_ptr<Source> open_ffmpeg_stream(const std::string& url, LogFn log)
-{
-    if (!yt_tools_ready()) {
-        static unsigned long long last = 0;
-        if (GetTickCount64() - last > 30000) {
-            last = GetTickCount64();
-            log("custom-radio: this station needs ffmpeg; it downloads with the YouTube tools on first use (see youtube: lines)");
-        }
-        return nullptr;
-    }
-    auto s = std::make_unique<FfmpegStream>(url);
-    if (!s->ok) { log("custom-radio: could not start ffmpeg for %s", url.c_str()); return nullptr; }
-    log("custom-radio: playing the station through ffmpeg: %s", url.c_str());
-    return s;
-}
-
 std::unique_ptr<Source> open_stream(std::string url, LogFn log, const std::atomic<int>* gen, int my_gen)
 {
-    {
-        std::string u = url;
-        for (auto& c : u) c = (char)tolower((unsigned char)c);
-        if (u.find(".m3u8") != std::string::npos) return open_ffmpeg_stream(url, log);
-    }
     for (int hop = 0; hop < 2; ++hop) {
         auto s = std::make_unique<Mp3Stream>();
         const DWORD status = s->http.open(widen(url), log);
@@ -582,7 +545,6 @@ std::unique_ptr<Source> open_stream(std::string url, LogFn log, const std::atomi
         const std::wstring ct = s->http.content_type();
         const bool is_playlist = ct.find(L"mpegurl") != std::wstring::npos || ct.find(L"scpls") != std::wstring::npos ||
                                  ct.find(L"x-pls") != std::wstring::npos;
-        if (ct.find(L"vnd.apple.mpegurl") != std::wstring::npos) return open_ffmpeg_stream(url, log);   // HLS
         if (is_playlist) {
             std::string body;
             char buf[4096];
@@ -595,8 +557,10 @@ std::unique_ptr<Source> open_stream(std::string url, LogFn log, const std::atomi
             continue;
         }
         if (ct.find(L"ogg") != std::wstring::npos || ct.find(L"aac") != std::wstring::npos ||
-            ct.find(L"mp4") != std::wstring::npos)
-            return open_ffmpeg_stream(url, log);
+            ct.find(L"mp4") != std::wstring::npos) {
+            log("custom-radio: unsupported stream format '%s' (MP3 streams only): %s", narrow(ct).c_str(), url.c_str());
+            return nullptr;
+        }
         const std::wstring mi = s->http.header(L"icy-metaint");
         s->metaint = mi.empty() ? 0 : _wtoi(mi.c_str());
         s->until_meta = s->metaint;
@@ -604,8 +568,8 @@ std::unique_ptr<Source> open_stream(std::string url, LogFn log, const std::atomi
         s->my_gen = my_gen;
         const std::wstring icy_name = s->http.header(L"icy-name");
         if (!drmp3_init(&s->mp3, &Mp3Stream::on_read, nullptr, nullptr, nullptr, s.get(), nullptr)) {
-            log("custom-radio: not an MP3 stream, trying ffmpeg: %s", url.c_str());
-            return open_ffmpeg_stream(url, log);
+            log("custom-radio: could not decode stream (not MP3?): %s", url.c_str());
+            return nullptr;
         }
         s->ok = true;
         s->channels = s->mp3.channels;
@@ -1113,9 +1077,7 @@ void RadioEngine::worker()
         spotify_set_active(requested ? media : 0);
         if (play) spotify_set_playing(true);
         if (media != spot_media) { spot_media = media; spot_song = 0; }   // coming back shows its song again
-        // Local radio (an internet stream) arrives live like Spotify: give it the same safety margin in the
-        // game's sound. Everything else keeps the normal one.
-        if (!spot) { spotcap_set(false, 0.0f); game_feed_set_live(is_stream(st)); }
+        if (!spot) { spotcap_set(false, 0.0f); game_feed_set_live(false); }
         if (spot) {
             if (st != order_station) {
                 remember();

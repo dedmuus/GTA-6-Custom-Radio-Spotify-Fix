@@ -396,7 +396,6 @@ Menu::Rows Menu::rows() const {
         if (!advanced && group==groups[sources_tab]) {
             add("Local Files","@files");
             add("YouTube Links","@links");
-            add("Local Radio","@radio");
         }
         if (group == "Controls") {
             auto cell = [&](const Field *f) { return f && show_field(*f, tier) ? display(*f,setting(*f)) : "-"; };
@@ -806,7 +805,6 @@ void Menu::choose() {
         if (page==4) {
             if (id=="@files") { refresh_local_files(); go(local_list); return; }
             if (id=="@links") { go(2); return; }
-            if (id=="@radio") { if (act.radio_stations) message=act.radio_stations(); return; }
         }
         if (!loaded) {
             message = "Reopen the menu to load settings first.";
@@ -941,7 +939,6 @@ View Menu::view(unsigned long long now) const {
         const auto &id = r[v.selected].id;
         const bool binding = id.starts_with('@');
         if (id=="@files") v.description="Browse songs, remove a song or open the music folder.";
-        if (id=="@radio") v.description="Edit your list of local radio stations, then restart the game.";
         if (id=="@links") {
             v.description="View, add or remove YouTube and YouTube Music links.";
             v.note=youtube_access;

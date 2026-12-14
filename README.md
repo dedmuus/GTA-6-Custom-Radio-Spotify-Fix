@@ -1,18 +1,10 @@
 # GTA6 Custom Radio
 
-Add your own station to GTA VI's radio wheel. Play local music, YouTube playlists, Plex, Spotify or local radio stations. With game audio on, you can hear the music coming from your car, muffled through closed doors and fading as you walk away.
+Add your own station to GTA VI's radio wheel. Play local music, YouTube playlists, Plex or Spotify. With game audio on, you can hear the music coming from your car, muffled through closed doors and fading as you walk away.
 
 Rename the station, change controls and manage music from the pause menu. Add your own [station logo](#station-logo) with a single image file. Tune in from a car or a speaker, or let other drivers and shops pick Custom too. Custom doesn't add in-game DJ breaks or commercials.
 
 **[Download installer](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/releases/latest/download/Install-GTA6-Custom-Radio.cmd)** · [Download ZIP](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/releases/latest/download/GTA6-Custom-Radio.zip) · [What's new](.github/release_notes.md) · [All settings](SETTINGS.md)
-
-> **About this fork.** This is a fork of [kunaiss/GTA-6-Custom-Radio-Station](https://github.com/kunaiss/GTA-6-Custom-Radio-Station) with Spotify fixes and local radio stations added. Everything else works like the original. Download it from [this fork's releases](https://github.com/dedmuus/GTA-6-Custom-Radio-Station/releases/latest) (use **GTA6-Custom-Radio.zip** and run the installer inside it; the separate `.cmd` downloads the original mod). Updating from the original is explained in [MY-VERSION.md](MY-VERSION.md).
->
-> **What's new here**
-> - **Smoother Spotify while driving.** A bigger safety buffer and top audio priority for the part that records Spotify, so a busy game can't starve it.
-> - **Spotify starts when you get in a car**, including when the car loads already tuned to Custom. A short game freeze no longer pauses Spotify.
-> - **Spotify never stays silent.** If the game closed before it could turn Spotify's volume back up, the mod repairs it on the next start.
-> - **[Local radio](#local-radio).** Real radio stations from the internet as Custom sources. Type your city in the settings, find stations near it, and turn on the ones you want. Stations with a genre also play in passing cars and shops that like that genre.
 
 ## Quick start
 
@@ -75,20 +67,6 @@ Start a song in Spotify, then select **Spotify** as your source on Custom. You s
 When you switch sources or close the game normally, the mod restores the mixer levels it changed. It respects later manual adjustments.
 
 **Advanced → Spotify → Player** defaults to **Automatic**, which prefers the desktop app. **Open Spotify if closed** can launch the app when you select Spotify. Loading a save alone doesn't start it. If your car loads on Custom and Spotify is silent, switch away and back.
-
-### Local radio
-
-Listen to real radio stations on Custom, each one as its own source next to Spotify. They play through the game like your other music, so you never hear them twice.
-
-1. Open **Pause → Custom Radio Settings → Sources** and select **Your city**. Type your city and save. If there are several places with that name, add the country, for example `Springfield, US`.
-2. Select **Local Radio**, then **Find stations near** your city. After a few seconds the stations near you appear in the list.
-3. Turn on the stations you want and turn off the rest. Then restart the game.
-4. Switch to a station like any source: with the radio wheel open, **Page Down** on keyboard, **X** on Xbox or **Square** on PlayStation.
-
-- **Genres:** the mod guesses a game genre for each station, shown next to its name. While you play a station with a genre, cars, shops and bars that like that genre may tune in to Custom too. Stations without a genre are only heard by you.
-- **Edit by hand:** **Edit list in Notepad** opens `radio-stations.txt`. Each line is `Name=stream address | genre`. Lines starting with `#off` are turned off.
-- Live radio can't be paused, rewound or skipped. Next and previous switch stations.
-- Station search uses [Open-Meteo](https://open-meteo.com/) to find your city and [Radio Browser](https://www.radio-browser.info/) for the stations. Only the city you type is sent. AAC and HLS streams use the ffmpeg that the YouTube tools download.
 
 ### Plex
 

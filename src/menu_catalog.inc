@@ -79,7 +79,6 @@
 {"spotify_player","Spotify player","Music sources","auto","choice","auto|app|browser",0,0,false,Tier::advanced,"Automatic tries the desktop app first, then an open web player.","Desktop app: Supports directional sound and muffling.\nWeb player: Plays directly through your browser, without game effects.\n\nApplies next time you select Spotify."},
 {"spotify_launch","Open Spotify if closed","Music sources","1","bool","",0,0,false,Tier::advanced,"Open the desktop app if it is closed when you select Spotify.","This never opens a browser."},
 {"spotify_boost","Spotify boost (dB)","Music sources","0","float","",-12,18,false,Tier::advanced,"Adjust Spotify volume after automatic leveling.","Only affects the desktop app when its audio plays through the game."},
-{"radio_city","Your city","Music sources","","text","",0,0,false,Tier::regular,"Type your city to find local radio stations near you.","Then open Local Radio and choose Find stations near your city.\n\nExample: Chicago, or Chicago, US"},
 {"apple_music","Apple Music (experimental build)","Music sources","0","bool","",0,0,true,Tier::ini,"Adds Apple Music if the mod was built with experimental support."},
 {"apple_music_player","Apple Music player","Music sources","auto","choice","auto|app|browser",0,0,true,Tier::ini,"Chooses which Apple Music app or web session to control."},
 {"apple_music_launch","Open Apple Music if closed","Music sources","1","bool","",0,0,true,Tier::ini,"Opens Apple Music when its source is selected and no player is open."},
