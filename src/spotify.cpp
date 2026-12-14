@@ -441,6 +441,52 @@ void run()
     ULONGLONG next_poll = 0;
     AppleApp apple;
     MixerSessions mixer;
+    // Spotify-reliability fork: if an earlier game session ended without giving Spotify its volume back,
+    // it's still at the mod's recording level (-66 dB), which Windows keeps, so Spotify is silent even
+    // on its own. Put it back to full at start. Nobody sets an app to exactly this level by hand.
+    {
+        MixerSessions repair;
+        bool stuck = false;
+        Microsoft::WRL::ComPtr<IMMDeviceEnumerator> en;
+        Microsoft::WRL::ComPtr<IMMDeviceCollection> devs;
+        UINT ndev = 0;
+        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en))) &&
+            SUCCEEDED(en->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devs)))
+            devs->GetCount(&ndev);
+        for (UINT d = 0; d < ndev && !stuck; ++d) {
+            Microsoft::WRL::ComPtr<IMMDevice> dev;
+            Microsoft::WRL::ComPtr<IAudioSessionManager2> sm;
+            Microsoft::WRL::ComPtr<IAudioSessionEnumerator> list;
+            if (FAILED(devs->Item(d, &dev)) || FAILED(dev->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, &sm)) ||
+                FAILED(sm->GetSessionEnumerator(&list)))
+                continue;
+            int n = 0;
+            list->GetCount(&n);
+            for (int i = 0; i < n && !stuck; ++i) {
+                Microsoft::WRL::ComPtr<IAudioSessionControl> c;
+                Microsoft::WRL::ComPtr<IAudioSessionControl2> c2;
+                Microsoft::WRL::ComPtr<ISimpleAudioVolume> vol;
+                if (FAILED(list->GetSession(i, &c)) || FAILED(c.As(&c2)) || FAILED(c.As(&vol))) continue;
+                DWORD pid = 0;
+                c2->GetProcessId(&pid);
+                wchar_t path[MAX_PATH] = {};
+                if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+                    DWORD len = MAX_PATH;
+                    QueryFullProcessImageNameW(h, 0, path, &len);
+                    CloseHandle(h);
+                }
+                const wchar_t* name = wcsrchr(path, L'\\');
+                float v = 1.f;
+                if (name && !_wcsicmp(name + 1, L"Spotify.exe") && SUCCEEDED(vol->GetMasterVolume(&v)) && v > 0.f && v < 0.002f)
+                    stuck = true;
+            }
+        }
+        if (stuck) {
+            set_mixer_volume(repair, {L"spotify.exe"}, 1.0f);
+            repair.sessions.clear();   // keep full volume: don't "restore" the stuck level
+            L("spotify: Spotify was still turned down from an earlier game session; its volume is back to full");
+        }
+    }
     double seek_pos = 0;                 // Apple Music: where the last scrub sent it
     ULONGLONG seek_tick = 0, seek_hold_until = 0;
 
