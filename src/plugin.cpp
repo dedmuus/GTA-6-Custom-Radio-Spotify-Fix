@@ -2809,6 +2809,10 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         fm::spotcap_set_boost_db(g_cfg.spotify_boost);
         fm::game_feed_set_boost_db(g_cfg.music_boost);
     }
+    // Local radio in AAC / HLS needs ffmpeg, which comes with the YouTube tools: start them too.
+    bool has_radio = false;
+    for (const auto& s : stations) has_radio |= !s.url.empty() && !s.youtube && s.media == 0;
+    if (yt_urls.empty() && has_radio) fm::yt_start(&logf, yt_config(), {}, [](int, std::vector<fm::YtTrack>) {});
     if (!yt_urls.empty()) {
         fm::yt_start(&logf, yt_config(), yt_urls, [yt_station](int i, std::vector<fm::YtTrack> t) {
             if (i >= 0 && i < (int)yt_station.size()) g_engine.set_tracks(yt_station[i], std::move(t));
