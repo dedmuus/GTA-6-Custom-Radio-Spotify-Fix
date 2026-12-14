@@ -259,6 +259,13 @@ void setup_radio_menu() {
         auto result = ShellExecuteW(nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         return (INT_PTR)result > 32 ? "Opened your music folder." : "Could not open the music folder.";
     };
+    a.radio_stations = []() -> std::string {
+        const auto path = g_dir + L"\\radio-stations.txt";
+        write_text_if_missing(path, kDefaultRadioStations);
+        auto result = ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+        return (INT_PTR)result > 32 ? "Opened your radio station list. Save it, then restart the game."
+                                    : "Could not open radio-stations.txt.";
+    };
     a.add = [] { return add_youtube_link_from_menu(clipboard_text()); };
     a.links = [] {
         std::vector<std::pair<std::string, std::string>> result;

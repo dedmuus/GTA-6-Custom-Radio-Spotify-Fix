@@ -245,7 +245,7 @@ static int check_native_radio(){
     }
     REQUIRE(controls==std::vector<std::string>({"CONTROLLER - RADIO WHEEL","KEYBOARD SHORTCUTS"}));
     REQUIRE(advanced==std::vector<std::string>({"AUDIO","PLAYBACK","YOUTUBE","SPOTIFY","CONTROLLER - ANYTIME"}));
-    REQUIRE(n.items().size()==53);
+    REQUIRE(n.items().size()==54);   // 51 settings, Local Files, YouTube Links, Local Radio
     REQUIRE(change("key_vol_down") && change("record") && n.input("[",false,true) && change("save"));
     REQUIRE(change("key_vol_up") && change("record") && n.input("]",false,true) && change("save"));
     REQUIRE(command(8,"key_vol_up") && data["key_vol_up"]=="=" && data["key_vol_down"]=="[");

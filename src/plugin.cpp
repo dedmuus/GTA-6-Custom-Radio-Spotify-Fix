@@ -738,6 +738,22 @@ std::vector<fm::Station> load_youtube(const std::wstring& path, bool* loaded = n
     return out;
 }
 
+const char kDefaultRadioStations[] =
+    "# GTA6 Custom Radio - local radio stations\n"
+    "#\n"
+    "# Each line is one station: its name, an equals sign, then its internet stream address.\n"
+    "# Every station becomes a source on Custom, next to Spotify: switch to it with Page Down on\n"
+    "# keyboard, X on Xbox or Square on PlayStation while the radio wheel is open.\n"
+    "# Live radio can't be paused, rewound or skipped through. Next and previous switch stations.\n"
+    "#\n"
+    "# Example:\n"
+    "#   CBC Radio One=https://example.com/stream.mp3\n"
+    "#\n"
+    "# Find a station's stream address at https://www.radio-browser.info (search its name or\n"
+    "# frequency, open it, copy the stream link). Save this file, then restart the game.\n"
+    "# Lines starting with # are ignored.\n"
+    "\n";
+
 const char kDefaultPlex[] =
     "# GTA6 Custom Radio - Plex Media Server\n"
     "#\n"
@@ -2709,6 +2725,20 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     } else if (!plex.cfg.server.empty() || !plex.cfg.token.empty()) {
         logf("plex: plex.txt needs both server= and token= filled in; Plex is off");
     }
+    // Local radio: internet streams of real radio stations, one source each (radio-stations.txt).
+    write_text_if_missing(dir + L"\\radio-stations.txt", kDefaultRadioStations);
+    {
+        size_t added = 0;
+        for (auto& s : load_stations(dir + L"\\radio-stations.txt")) {
+            if (stations.size() >= startup_source_limit) {
+                logf("custom-radio: no free source for radio station %s", narrow(s.name).c_str());
+                continue;
+            }
+            stations.push_back(std::move(s));
+            ++added;
+        }
+        if (added) logf("custom-radio: %zu local radio station(s) from radio-stations.txt", added);
+    }
 
     logf("custom-radio: %zu music files, mode=%s, data folder %s", files.size(),
          g_cfg.wheel_mode ? "wheel" : g_cfg.radio_off_mode ? "radio_off" : "hotkey", narrow(dir).c_str());
@@ -2746,7 +2776,8 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         else if(s.url.starts_with("plex:")){
             const auto name=s.url.substr(5);
             source_ids[i]=upper(name)=="LIBRARY"?plex_id("library"):plex_scope+source_key("name:",name);
-        }else source_ids[i]=youtube_id(s.url);
+        }else if(!s.youtube)source_ids[i]="radio:"+s.url;
+        else source_ids[i]=youtube_id(s.url);
     }
     const int start=initial_source(stations,plex.on());
     if(pending_source.empty() && g_saved_id.empty() && !g_saved_source.empty() &&

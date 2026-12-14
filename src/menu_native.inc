@@ -176,6 +176,7 @@ void NativePane::refresh(){
         if(t==sources_tab){
             add(t,"Library","files.open","Local Files","Browse your songs, open the music folder or remove a song from your library.",NativeRow::action,0,1,true);
             add(t,"Library","links.open","YouTube Links","Add or remove YouTube and YouTube Music links, or retry a failed link.\n\n"+youtube_access,NativeRow::action,0,1,true);
+            add(t,"Library","radio.open","Local Radio","Edit your list of local radio stations. Each one becomes a Custom source you can switch to, like Spotify. Restart the game after saving.",NativeRow::action,0,1,true);
         }
         for(const auto f:pages[t]){
             auto p=placement(*f);
@@ -596,7 +597,9 @@ bool NativePane::apply(unsigned ix,int value,uint32_t token){
 
     if(page==Page::value)draft_event(id,value);
     else if(page!=Page::root)library_event(id);
-    else if(id=="files.open" || id=="links.open"){
+    else if(id=="radio.open"){
+        if(menu.act.radio_stations)menu.message=menu.act.radio_stations();
+    }else if(id=="files.open" || id=="links.open"){
         cancel();return_id=id;youtube=id=="links.open";
         load_library();navigate(Page::library,youtube?"links.add":"files.folder");
     }else if(f && menu.loaded && menu.show_field(*f,f->tier)){

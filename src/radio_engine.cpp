@@ -1077,7 +1077,9 @@ void RadioEngine::worker()
         spotify_set_active(requested ? media : 0);
         if (play) spotify_set_playing(true);
         if (media != spot_media) { spot_media = media; spot_song = 0; }   // coming back shows its song again
-        if (!spot) { spotcap_set(false, 0.0f); game_feed_set_live(false); }
+        // Local radio (an internet stream) arrives live like Spotify: give it the same safety margin in the
+        // game's sound. Everything else keeps the normal one.
+        if (!spot) { spotcap_set(false, 0.0f); game_feed_set_live(is_stream(st)); }
         if (spot) {
             if (st != order_station) {
                 remember();
