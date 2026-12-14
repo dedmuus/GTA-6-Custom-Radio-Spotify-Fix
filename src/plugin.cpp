@@ -2460,7 +2460,11 @@ void VISE_CALL on_tick(void*, double dt)
     const bool tuned = same_car && g_custom_live && !was_custom &&
         ((!restoring && prior_station && prior_station != 0xFFFFFFFFu &&
           (prior_station != g_last_station_hash || radio_was_off)) || wheel_open || g_cfg.radio_off_mode);
-    request_selected_player(input && (tuned || (k_toggle && g_custom_on) ||
+    // Spotify-reliability fork: sitting in a car whose radio is on Custom counts as asking for Spotify,
+    // also when the car (or a loaded save) was already on Custom. Before, Spotify only started when you
+    // tuned Custom by hand, so getting into a car already on Custom left it silent.
+    const bool in_car_on_custom = g_custom_live && !g_user_paused;
+    request_selected_player(input && (tuned || in_car_on_custom || (k_toggle && g_custom_on) ||
         (k_pause && custom_selected_prev && !g_user_paused)));
     if (active != g_active) {
         g_active = active;
