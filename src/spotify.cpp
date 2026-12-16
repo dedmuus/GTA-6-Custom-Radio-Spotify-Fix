@@ -526,6 +526,11 @@ void run()
                 const float v = g_volume.load();
                 const ULONGLONG vnow = GetTickCount64();
                 const bool changed_v = std::fabs(v - applied_vol) > 0.004f || unmute_next;
+                // Paused by Custom: keep any new sound stream of the player at the level it had (never full).
+                if (!g_want_play && applied_vol >= 0.f && vnow >= vol_check_at) {
+                    vol_check_at = vnow + 250;
+                    set_mixer_volume(mixer, names, applied_vol, false);
+                }
                 if (g_want_play && (changed_v || vnow >= vol_check_at || last_play!=1)) {
                     applied_vol = v;
                     vol_check_at = vnow + 100;
@@ -577,8 +582,10 @@ void run()
                     last_play = want;
                     if (!want) {
                         ensure_until = 0;
-                        mixer.release_later();
-                        unmute_next=true;
+                        // Spotify-reliability fork: the player keeps Custom's (quiet) volume while it's paused.
+                        // Giving it its own volume back here made it blast from the speakers whenever the pause
+                        // came late or it started again by itself (autoplay, its DJ, a new track). It gets its
+                        // volume back when you pick another source or the game closes.
                         if(is_playing)s.TryPauseAsync().get();
                         our_pause_at = GetTickCount64();
                     }
