@@ -48,6 +48,7 @@ void spotify_set_apple_preferences(const std::string& player, bool launch);
 // 2 = Apple Music (app or music.apple.com), 3 = TIDAL (app or listen.tidal.com).
 void spotify_set_active(int target);
 void spotify_set_playing(bool playing);   // pause / resume with the game, radio, car
+void spotify_play_fresh();       // you got in a car / turned its radio on / tuned Custom: play even if paused before
 void spotify_next();
 void spotify_prev();
 void spotify_seek_by(int ms);

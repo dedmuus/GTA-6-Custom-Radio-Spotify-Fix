@@ -47,7 +47,7 @@ bool g_available = false, g_capture = false, g_stopping = false;
 std::atomic<bool> g_quit{false};
 std::mutex g_mu;
 SpotifyState g_state;
-enum : LONG { kCmdNext = 1, kCmdPrev = 2, kCmdShuffleOn = 3, kCmdShuffleOff = 4, kCmdRepeatOff = 5,
+enum : LONG { kCmdNext = 1, kCmdPrev = 2, kCmdShuffleOn = 3, kCmdShuffleOff = 4, kCmdRepeatOff = 5, kCmdFreshPlay = 6,
               kCmdRepeatOn = 100 };   // kCmdRepeatOn + n: repeat the song n more times (0 = until stopped)
 std::deque<LONG> g_cmds;
 std::atomic<bool> g_want_play{false};
@@ -310,6 +310,7 @@ void run()
     uint32_t cur_activation = 0;
     GlobalSystemMediaTransportControlsSession cur{nullptr};   // the player being steered
     bool you_paused = false;      // you paused the player in its app while Custom played it
+    ULONGLONG fresh_at = 0;       // you just got in a car / turned its radio on / tuned Custom: play it
     ULONGLONG our_pause_at = 0;   // when Custom last paused the player (its status lags behind)
     bool seen_playing = false;    // playing at the last look
     // Spotify-reliability fork: after Custom asks the player to start, keep asking for a few seconds until
@@ -548,7 +549,8 @@ void run()
                     cmds.swap(g_cmds);
                 }
                 for (const LONG c : cmds) {
-                    if (c == kCmdNext) s.TrySkipNextAsync().get();
+                    if (c == kCmdFreshPlay) fresh_at = GetTickCount64();
+                    else if (c == kCmdNext) s.TrySkipNextAsync().get();
                     else if (c == kCmdPrev) s.TrySkipPreviousAsync().get();
                     else if (c == kCmdShuffleOn || c == kCmdShuffleOff) s.TryChangeShuffleActiveAsync(c == kCmdShuffleOn).get();
                     else if (c == kCmdRepeatOff) {
@@ -594,6 +596,20 @@ void run()
                     else if (want && !you_paused && (!is_playing || GetTickCount64() - our_pause_at < 3000)) s.TryPlayAsync().get();
                     // Spotify-reliability fork: keep pressing play for a few seconds until it really plays.
                     if (want && !you_paused) { ensure_until = tnow + 6000; next_play_try = tnow + 1000; }
+                }
+                // Spotify-reliability fork: getting in a car (or turning its radio on, or tuning Custom) is a
+                // fresh request to play, even if the player was paused earlier (its song ended, it paused itself,
+                // or you paused it in the app). Before, that earlier pause was kept, and you had to press play.
+                if (fresh_at && tnow - fresh_at > 5000) fresh_at = 0;
+                if (want && fresh_at) {
+                    fresh_at = 0;
+                    you_paused = false;
+                    stopped_since = 0;
+                    if (!is_playing) {
+                        L("media: %s: you got in / tuned in, so it plays again", kName[target]);
+                        ensure_until = tnow + 6000;
+                        next_play_try = 0;
+                    }
                 }
                 if (want && tnow < ensure_until) {
                     // Making sure it starts: press play (at most once a second) whenever it isn't playing.
@@ -938,6 +954,7 @@ void spotify_stop()
 
 void spotify_set_active(int target) { g_selection.select(target); }
 void spotify_set_playing(bool p) { g_want_play = p; }
+void spotify_play_fresh() { queue(kCmdFreshPlay); }
 void spotify_next() { queue(kCmdNext); }
 void spotify_prev() { queue(kCmdPrev); }
 void spotify_seek_by(int ms) { g_seek_ms += ms; }
