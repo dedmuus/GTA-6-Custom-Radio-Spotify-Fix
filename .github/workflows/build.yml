@@ -60,6 +60,28 @@ jobs:
           build/pause-api/Release/gta6cr_vise_pause_api.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      # Spotify-fix fork: the newest VISE (0.6.2, ABI 1.7) only adds to the ABI. Check the pause menu API
+      # against its offline host too (reported, not blocking the release).
+      - name: Get VISE 0.6.2 offline host
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: letilav0/VISE
+          ref: v0.6.2
+          persist-credentials: false
+          path: vise-062-src
+
+      - name: VISE 0.6.2 pause menu API
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          cmake -S tests -B build/pause-062 -A x64 -T v143 -DGTA6CR_VISE_SOURCE="$env:GITHUB_WORKSPACE/vise-062-src"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/pause-062 --config Release --target gta6cr_vise_pause_api --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/pause-062/Release/gta6cr_vise_pause_api.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: Native Settings widget tests
         run: cargo test --locked --release --target-dir build/rust-tests --manifest-path third_party/radio-native/Cargo.toml
 

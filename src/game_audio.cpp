@@ -32,7 +32,7 @@ constexpr uint32_t kActivate = 1, kDeactivate = 2, kProcess = 3;
 constexpr unsigned kRate = 48000;                  // the game's decode rate
 constexpr size_t kRing = kRate * 8;                // 8 s of your music, stereo (room for the live lead below)
 constexpr uint64_t kLead = kRate * 35 / 100;       // a new stream starts this far behind the newest sample
-constexpr uint64_t kTooOld = kRate * 2;            // a stream further behind than this jumps forward
+constexpr uint64_t kTooOld = kRate * 4;            // a stream further behind than this jumps forward
 // Spotify through the game comes in live, exactly as fast as it plays, while the game decodes ahead of
 // what you hear: a live source starts further behind so the game never reads past the newest sample.
 // Spotify-reliability fork: 0.8 s was too thin. The game decodes in bursts while it streams the world
@@ -682,6 +682,23 @@ void game_feed_flush()
     std::lock_guard<std::mutex> lk(g_ring_mu);
     g_flush_at = g_written;
     g_quiet_until = GetTickCount64() + 4000;
+}
+
+long long game_feed_depth()
+{
+    // Lock order as in the packet hook: streams, then the ring.
+    std::lock_guard<std::mutex> sl(g_st_mu);
+    std::lock_guard<std::mutex> rl(g_ring_mu);
+    const unsigned long long now = GetTickCount64();
+    long long best = -1;
+    for (const auto& kv : g_streams) {
+        const Stream& s = kv.second;
+        if (!s.custom || !s.cursor_set || now - s.last_ms > 500) continue;
+        const uint64_t from = s.cursor < g_flush_at ? g_flush_at : s.cursor;
+        const long long d = g_written > from ? (long long)(g_written - from) : 0;
+        if (best < 0 || d < best) best = d;
+    }
+    return best;
 }
 
 bool game_audio_custom_heard(unsigned ms)
