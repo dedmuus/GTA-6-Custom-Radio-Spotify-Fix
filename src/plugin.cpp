@@ -157,6 +157,7 @@ struct Config {
     uint32_t bar_color = 0xFD8AB4FF;                  // RRGGBBAA
     bool wheel_volume = true;                         // Y/B on the open radio wheel = volume
     bool show_controls = true;                        // controls box in the bottom-left while the wheel is open
+    bool vise_hud = false;                            // 1 = draw the HUD in VISE's overlay (1.8.0); 0 = its own windows (1.7.3 look)
     int button_names = 0;                             // 0 = from the controller in use, 1 = PlayStation, 2 = Xbox
     WORD pad_wheel_vol_up = XINPUT_GAMEPAD_Y, pad_wheel_vol_down = XINPUT_GAMEPAD_B;
     WORD pad_wheel_source = XINPUT_GAMEPAD_X;          // next music source while the wheel is open
@@ -723,6 +724,7 @@ Config parse_config(const std::string& text)
         else if (k == "BAR_TEXT") c.bar_text = (float)atof(v.c_str());
         else if (k == "WHEEL_VOLUME") c.wheel_volume = atoi(v.c_str()) != 0;
         else if (k == "SHOW_CONTROLS") c.show_controls = atoi(v.c_str()) != 0;
+        else if (k == "VISE_HUD") c.vise_hud = atoi(v.c_str()) != 0;
         else if (k == "BUTTON_NAMES") {
             const std::string u = upper(trim(v));
             c.button_names = u == "PLAYSTATION" || u == "PS" ? 1 : u == "XBOX" ? 2 : 0;
@@ -3180,7 +3182,10 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         }
     }
 
-    fm::overlay_bind_vise_hud(api.get());   // VISE 0.5+: the HUD draws in VISE's overlay, not in windows
+    // Upstream 1.8.0 draws the HUD in VISE's overlay, which put it in the wrong place and size here.
+    // Like 1.7.3, the HUD uses its own windows above the map unless radio.ini says vise_hud=1.
+    if (g_cfg.vise_hud) fm::overlay_bind_vise_hud(api.get());
+    else logf("radio HUD: drawn in its own windows like 1.7.3 (vise_hud=1 in radio.ini uses VISE's overlay)");
     if (api.register_tick(&on_tick, nullptr, &g_tick) == VISE_OK) {
         g_tick_registered = true;
         // The wheel-open prompt is also an input signal when station text is borrowed.
