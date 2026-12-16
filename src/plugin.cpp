@@ -2369,6 +2369,13 @@ void VISE_CALL on_tick(void*, double dt)
     }
 
     g_custom_live = selected && in_vehicle;
+    {
+        // Spotify-reliability fork: getting in a car on Custom (or turning its radio on) asks the player to
+        // play, even if it was paused earlier on foot. Your own pause with Custom's button is kept.
+        static bool s_live_prev = false;
+        if (g_custom_live && !s_live_prev && !g_user_paused) fm::spotify_play_fresh();
+        s_live_prev = g_custom_live;
+    }
     const auto seen=std::max(fm::song_hook_last_call_ms(),fm::text_hook_wheel_open_ms());
     const auto radio_seen=fm::song_hook_last_radio_answer_ms();
     const auto now=GetTickCount64();
